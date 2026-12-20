@@ -1,11 +1,21 @@
 import Dexie, { type Table } from 'dexie';
 
+export interface RecurrenceRule {
+  frequency: 'day' | 'week' | 'month' | 'year';
+  interval: number;
+  byWeekday?: number[];
+  ends?: { type: 'never' | 'on' | 'after'; date?: string; count?: number };
+}
+
 export interface Item {
   id: string;
   notion_id?: string | null;
   title: string;
   content?: string | null;
   type: 'event' | 'task' | 'note';
+  parent_id?: string | null;
+  is_project?: boolean;
+  recurrence?: RecurrenceRule | null;
   category: string;
   status: string;
   priority: string;

@@ -13,7 +13,7 @@ import AddCategoryModal from '@/components/AddCategoryModal';
 import CategoryTableView from '@/components/CategoryTableView';
 import AppLayout from '@/components/layout/AppLayout';
 import EditCategoryModal from '@/components/EditCategoryModal';
-import { db, ensureDefaultCategories, type Category } from '@/lib/db';
+import { db, ensureDefaultCategories, type Category, type Item } from '@/lib/db';
 
 function hexToRgbDot(hex: string) {
   const m = hex.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
@@ -101,13 +101,24 @@ export default function Dashboard() {
       .slice(0, 4);
   }, [items, currentDate]);
 
-  // Todo / Task murni (hanya type === 'task', exclude deleted)
-  const tasks = useMemo(() => {
-    return items
-      .filter((i) => i.type === 'task' && !i.deleted_at)
+  const { projects, standaloneTasks, childrenByParent } = useMemo(() => {
+    const byParent = new Map<string, Item[]>();
+    for (const i of items) {
+      if (i.parent_id && !i.deleted_at) {
+        const arr = byParent.get(i.parent_id) || [];
+        arr.push(i);
+        byParent.set(i.parent_id, arr);
+      }
+    }
+    const projs = items
+      .filter((i) => i.is_project && !i.deleted_at)
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+    const standalone = items
+      .filter((i) => i.type === 'task' && !i.is_project && !i.parent_id && !i.deleted_at)
       .filter((i) => i.title && i.title.trim() !== '')
       .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
       .slice(0, 8);
+    return { projects: projs, standaloneTasks: standalone, childrenByParent: byParent };
   }, [items]);
 
   // Data untuk Mini Calendar (pakai miniMonth, bukan currentDate)
@@ -489,7 +500,7 @@ export default function Dashboard() {
                 <ListTodo className="w-5 h-5 text-amber-400 shrink-0" />
                 <h2 className="text-base md:text-lg font-bold text-white whitespace-nowrap">Task &amp; Todo List</h2>
                 <div className="flex items-center gap-2 text-[10px] md:text-xs text-zinc-400 font-mono whitespace-nowrap shrink-0">
-                  <span>{tasks.length} tasks pending</span>
+                  <span>{standaloneTasks.length + projects.length} tasks pending</span>
                 </div>
               </div>
               <button
@@ -500,46 +511,91 @@ export default function Dashboard() {
               </button>
             </div>
 
-            {tasks.length === 0 ? (
+            {projects.length === 0 && standaloneTasks.length === 0 ? (
               <div className="py-8 text-center text-zinc-500 text-sm">
                 Belum ada todo/task. Tambahkan lewat tombol Add task.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {tasks.map((task) => {
-                  const done =
-                    task.status?.toLowerCase().includes('done') ||
-                    task.status?.toLowerCase().includes('selesai');
+                {projects.map((project) => {
+                  const kids = childrenByParent.get(project.id) || [];
                   return (
-                    <div
-                      key={task.id}
-                      className="p-3 rounded-xl bg-[#18181C] border border-dashed border-[#3A4150] hover:border-zinc-500 transition-colors flex items-start gap-3"
-                    >
-                      <button className="mt-0.5 shrink-0">
-                        {done ? (
-                          <CheckSquare className="w-4 h-4 text-emerald-400" />
-                        ) : (
-                          <Square className="w-4 h-4 text-zinc-500" />
-                        )}
-                      </button>
-                      <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-medium break-words ${done ? 'line-through text-zinc-500' : 'text-zinc-200'}`}>
-                          {task.title}
-                        </p>
-                        <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-                          <span className="flex items-center gap-1.5 text-[10px] text-zinc-400 bg-[#121215] border border-[#27272A] px-2 py-0.5 rounded-md">
-                            <span className="w-1.5 h-1.5 rounded-full" style={getCategoryDotStyle(task.category)} />
-                            {task.category || 'GENERAL'}
-                          </span>
-                          {task.start_time && (
-                            <span className="text-[10px] text-zinc-400 font-mono bg-[#121215] border border-[#27272A] px-2 py-0.5 rounded-md">
-                              {new Date(task.start_time)
-                                .toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                                .toUpperCase()}
+                    <div key={project.id} className="md:col-span-2 p-3 rounded-xl bg-[#121215] border border-blue-500/30">
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">PROJECT</span>
+                        <p className="text-sm font-semibold text-white truncate">{project.title}</p>
+                        <span className="ml-auto text-[10px] font-mono text-zinc-500">{kids.length}</span>
+                      </div>
+                      {kids.length === 0 ? (
+                        <p className="text-[11px] text-zinc-500 pl-2">Belum ada item.</p>
+                      ) : (
+                        <div className="space-y-1 pl-2 border-l border-[#27272A]">
+                          {kids.map((k) => {
+                            const kd = k.status?.toLowerCase().includes('done') || k.status?.toLowerCase().includes('selesai');
+                            return (
+                              <div key={k.id} className="flex items-center gap-2 py-0.5">
+                                {kd ? <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Square className="w-3.5 h-3.5 text-zinc-500 shrink-0" />}
+                                <span className={`text-xs ${kd ? 'line-through text-zinc-500' : 'text-zinc-300'}`}>{k.title}</span>
+                                {k.metadata?.due_time && <span className="text-[9px] font-mono text-rose-300">due {k.metadata.due_time}</span>}
+                                {k.metadata?.todo_time && <span className="text-[9px] font-mono text-blue-300">@ {k.metadata.todo_time}</span>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {standaloneTasks.map((task) => {
+                  const done = task.status?.toLowerCase().includes('done') || task.status?.toLowerCase().includes('selesai');
+                  const subtasks = childrenByParent.get(task.id) || [];
+                  const dueTimeM = task.metadata?.due_time;
+                  const todoTimeM = task.metadata?.todo_time;
+                  return (
+                    <div key={task.id} className="p-3 rounded-xl bg-[#18181C] border border-dashed border-[#3A4150] hover:border-zinc-500 transition-colors flex flex-col gap-2">
+                      <div className="flex items-start gap-3">
+                        <button className="mt-0.5 shrink-0">
+                          {done ? <CheckSquare className="w-4 h-4 text-emerald-400" /> : <Square className="w-4 h-4 text-zinc-500" />}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-sm font-medium ${done ? 'line-through text-zinc-500' : 'text-zinc-200'}`}>{task.title}</p>
+                          <div className="flex items-center gap-2 mt-2 flex-wrap">
+                            <span className="flex items-center gap-1.5 text-[10px] text-zinc-400 bg-[#121215] border border-[#27272A] px-2 py-0.5 rounded-md">
+                              <span className="w-1.5 h-1.5 rounded-full" style={getCategoryDotStyle(task.category)} />
+                              {task.category || 'GENERAL'}
                             </span>
-                          )}
+                            {task.start_time && (
+                              <span className="text-[10px] text-zinc-400 font-mono bg-[#121215] border border-[#27272A] px-2 py-0.5 rounded-md">
+                                {new Date(task.start_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()}
+                              </span>
+                            )}
+                            {dueTimeM && (
+                              <span className="text-[10px] text-rose-300 font-mono bg-rose-500/10 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
+                                due {dueTimeM}
+                              </span>
+                            )}
+                            {todoTimeM && (
+                              <span className="text-[10px] text-blue-300 font-mono bg-blue-500/10 border border-blue-500/30 px-1.5 py-0.5 rounded-md">
+                                @ {todoTimeM}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
+                      {subtasks.length > 0 && (
+                        <div className="ml-7 pl-3 border-l border-[#27272A] space-y-1">
+                          {subtasks.map((sub) => {
+                            const sd = sub.status?.toLowerCase().includes('done') || sub.status?.toLowerCase().includes('selesai');
+                            return (
+                              <div key={sub.id} className="flex items-center gap-2 text-[11px]">
+                                {sd ? <CheckSquare className="w-3 h-3 text-emerald-400 shrink-0" /> : <Square className="w-3 h-3 text-zinc-500 shrink-0" />}
+                                <span className={sd ? 'line-through text-zinc-500' : 'text-zinc-400'}>{sub.title}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

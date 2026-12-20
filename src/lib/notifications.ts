@@ -1,4 +1,5 @@
 import { db } from './db';
+import { expandAllRecurrences } from './recurrence';
 
 export async function requestNotificationPermission() {
   if (!('Notification' in window)) {
@@ -18,13 +19,12 @@ export async function checkAndShowNotifications() {
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const events = await db.items
-    .filter(item => {
-      if (!item.start_time) return false;
-      const d = new Date(item.start_time);
-      return d >= today && d < tomorrow;
-    })
-    .toArray();
+  const rawItems = await db.items.filter((i) => !i.deleted_at).toArray();
+  const events = expandAllRecurrences(rawItems, today, tomorrow).filter((item) => {
+    if (!item.start_time) return false;
+    const d = new Date(item.start_time);
+    return d >= today && d < tomorrow;
+  });
 
   const now = new Date().getTime();
 

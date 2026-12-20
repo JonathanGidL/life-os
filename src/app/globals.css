@@ -84,3 +84,6 @@
 .bg-cyan-500\/10 { background-color: color-mix(in srgb, var(--accent-cyan) 18%, transparent) !important; }
 .bg-blue-500\/5 { background-color: color-mix(in srgb, var(--accent-500) 8%, transparent) !important; }
 .bg-cyan-500\/5 { background-color: color-mix(in srgb, var(--accent-cyan) 8%, transparent) !important; }
+
+details[open] summary span:first-child { transform: rotate(90deg); }
+details summary span:first-child { transition: transform 0.15s ease; display: inline-block; }

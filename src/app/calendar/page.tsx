@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, Item } from '@/lib/db';
 import { syncFromCloud } from '@/lib/sync';
+import { expandAllRecurrences } from '@/lib/recurrence';
 import {
   ChevronLeft, ChevronRight, Plus, Clock, X, MapPin, CheckCircle2,
   ListTodo, CheckSquare, Square,
@@ -136,15 +137,25 @@ export default function CalendarPage() {
     });
   }, [baseDate, view]);
 
+  // Expand recurring items within visible range (virtual, not persisted)
+  const expandedItems = useMemo(() => {
+    if (visibleDays.length === 0) return items;
+    const rs = new Date(visibleDays[0]);
+    rs.setHours(0, 0, 0, 0);
+    const re = new Date(visibleDays[visibleDays.length - 1]);
+    re.setHours(23, 59, 59, 999);
+    return expandAllRecurrences(items, rs, re);
+  }, [items, visibleDays]);
+
   const allItemsInRange = useMemo(() => {
     if (visibleDays.length === 0) return [];
-    return items.filter((item) => {
+    return expandedItems.filter((item) => {
       if (!item.start_time) return false;
       const d = new Date(item.start_time);
       if (isNaN(d.getTime())) return false;
       return visibleDays.some((vd) => isSameDay(vd, d));
     });
-  }, [items, visibleDays]);
+  }, [expandedItems, visibleDays]);
 
   const timedEvents = useMemo(
     () => allItemsInRange.filter((i) => i.type !== 'task' && i.type !== 'note' && !i.is_all_day),
@@ -202,10 +213,10 @@ export default function CalendarPage() {
   const nowLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
   const selectedDate = startOfDay(baseDate);
-  const selectedDayEvents = items.filter(
+  const selectedDayEvents = expandedItems.filter(
     (i) => i.start_time && i.type !== 'task' && i.type !== 'note' && isSameDay(new Date(i.start_time), selectedDate)
   );
-
+  
   const hoursPlanned = selectedDayEvents.reduce((acc, ev) => {
     if (!ev.start_time) return acc;
     const s = new Date(ev.start_time).getTime();
