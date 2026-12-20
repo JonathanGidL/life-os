@@ -40,6 +40,11 @@ export interface Field {
   optionColors?: Record<string, string>;
   formulaType?: 'days_left' | 'grade' | 'custom';
   formulaExpression?: string;
+  statusGroups?: {
+    todo?: string[];
+    inProgress?: string[];
+    complete?: string[];
+  };
   created_at: string;
 }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Plus, Search } from 'lucide-react';
+import { Check, ChevronDown, Plus, Search, Settings2 } from 'lucide-react';
 import { getPillClass, resolvePillStyle } from '@/lib/field-utils';
 
 type Props = {
@@ -14,14 +14,16 @@ type Props = {
   labels?: Record<string, string>;
   compact?: boolean;
   colorMap?: Record<string, string>;
+  groups?: { todo?: string[]; inProgress?: string[]; complete?: string[] };
   onChange: (val: string | string[]) => void;
   onCreateOption?: (opt: string) => void | Promise<void>;
+  onManageOptions?: () => void;
 };
 
 export default function PopoverSelect({
   value, options, multi = false, statusMode = false,
-  placeholder = '-', labels, compact = false, colorMap,
-  onChange, onCreateOption,
+  placeholder = '-', labels, compact = false, colorMap, groups,
+  onChange, onCreateOption, onManageOptions,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -38,7 +40,7 @@ export default function PopoverSelect({
     const width = Math.max(r.width, 240);
     const left = Math.min(r.left, window.innerWidth - width - 8);
     let top = r.bottom + 6;
-    if (top + 320 > window.innerHeight) top = Math.max(8, r.top - 326);
+    if (top + 340 > window.innerHeight) top = Math.max(8, r.top - 346);
     setCoords({ top, left, width });
     setOpen(true);
     setSearch('');
@@ -86,13 +88,67 @@ export default function PopoverSelect({
   const canCreate = search.trim() !== '' && !options.some((o) => o.toLowerCase() === search.trim().toLowerCase());
 
   const renderPill = (label: string, size: 'sm' | 'xs' = 'sm') => {
-    const style = resolvePillStyle(label, colorMap, statusMode);
+    const style = resolvePillStyle(label, colorMap);
     const base = size === 'sm' ? 'text-[11px] font-semibold px-2 py-0.5' : 'text-[10px] font-semibold px-1.5 py-0.5';
     const cls = style ? 'rounded border' : `rounded border ${getPillClass(label, statusMode)}`;
     return (
       <span className={`${base} ${cls} truncate max-w-[180px]`} style={style}>
         {labels?.[label] || label}
       </span>
+    );
+  };
+
+  const renderOptionButton = (opt: string) => {
+    const selected = selectedArr.includes(opt);
+    return (
+      <button
+        key={opt}
+        onClick={() => pick(opt)}
+        className="w-full text-left px-2 py-1.5 rounded-md text-xs hover:bg-[#222633] flex items-center justify-between gap-2"
+      >
+        {renderPill(opt, 'xs')}
+        {selected && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
+      </button>
+    );
+  };
+
+  const renderGrouped = () => {
+    if (!groups) return filtered.map(renderOptionButton);
+    const hasSearch = search.trim() !== '';
+    if (hasSearch) return filtered.map(renderOptionButton);
+
+    const groupedSet = new Set([
+      ...(groups.todo || []),
+      ...(groups.inProgress || []),
+      ...(groups.complete || []),
+    ]);
+    const ungrouped = options.filter((o) => !groupedSet.has(o));
+
+    const groupDefs: { key: string; label: string; items: string[] }[] = [
+      { key: 'todo', label: 'To-do', items: groups.todo || [] },
+      { key: 'inProgress', label: 'In progress', items: groups.inProgress || [] },
+      { key: 'complete', label: 'Complete', items: groups.complete || [] },
+    ];
+
+    return (
+      <>
+        {groupDefs.map((g) => {
+          const items = g.items.filter((o) => options.includes(o));
+          if (items.length === 0) return null;
+          return (
+            <div key={g.key} className="pt-1">
+              <p className="px-2 py-1 text-[9px] font-mono text-zinc-500 uppercase tracking-wider">{g.label}</p>
+              {items.map(renderOptionButton)}
+            </div>
+          );
+        })}
+        {ungrouped.length > 0 && (
+          <div className="pt-1">
+            <p className="px-2 py-1 text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Other</p>
+            {ungrouped.map(renderOptionButton)}
+          </div>
+        )}
+      </>
     );
   };
 
@@ -131,7 +187,7 @@ export default function PopoverSelect({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && canCreate) createOption(); }}
-              placeholder="Cari atau buat opsi..."
+              placeholder="Select an option or create one"
               className="bg-transparent text-xs text-zinc-200 focus:outline-none w-full placeholder-zinc-500"
             />
           </div>
@@ -147,19 +203,7 @@ export default function PopoverSelect({
               </button>
             )}
 
-            {filtered.map((opt) => {
-              const selected = selectedArr.includes(opt);
-              return (
-                <button
-                  key={opt}
-                  onClick={() => pick(opt)}
-                  className="w-full text-left px-2 py-1.5 rounded-md text-xs hover:bg-[#222633] flex items-center justify-between gap-2"
-                >
-                  {renderPill(opt, 'xs')}
-                  {selected && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
-                </button>
-              );
-            })}
+            {renderGrouped()}
 
             {canCreate && (
               <button
@@ -173,6 +217,15 @@ export default function PopoverSelect({
               <p className="text-xs text-zinc-500 px-2 py-2">Tidak ada opsi.</p>
             )}
           </div>
+
+          {onManageOptions && (
+            <button
+              onClick={() => { onManageOptions(); setOpen(false); }}
+              className="w-full px-3 py-2 border-t border-[#2A2E3A] text-[11px] text-zinc-300 hover:bg-[#222633] flex items-center gap-2"
+            >
+              <Settings2 className="w-3.5 h-3.5" /> Manage options
+            </button>
+          )}
         </div>,
         document.body
       )}
