@@ -14,18 +14,45 @@ import AppLayout from '@/components/layout/AppLayout';
 const HOURS = 24;
 const PIXELS_PER_HOUR = 64;
 
-const getBlockStyle = (cat: string) => {
-  switch (cat?.toUpperCase()) {
-    case 'TESTS': return 'bg-rose-950/50 border-rose-500/50 text-rose-100';
-    case 'ASSIGNMENTS': return 'bg-amber-950/50 border-amber-500/50 text-amber-100';
-    case 'TO & COMPS':
-    case 'COMPS': return 'bg-emerald-950/50 border-emerald-500/50 text-emerald-100';
-    case 'TRAININGS': return 'bg-blue-950/50 border-blue-500/50 text-blue-100';
-    case 'CLUBS & ACTS':
-    case 'CLUBS': return 'bg-purple-950/50 border-purple-500/50 text-purple-100';
-    default: return 'bg-zinc-800/70 border-zinc-600 text-zinc-200';
+function hexToRgbColor(hex: string) {
+  const m = hex.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (!m) return null;
+  return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
+}
+
+function buildBlockStyle(color: string | undefined): React.CSSProperties {
+  const c = color || '#71717A';
+  const rgb = hexToRgbColor(c);
+  const pageBg = 18; // #121215 → R/G/B = 18
+  const mix = (ch: number, bg: number) => Math.round(0.2 * ch + 0.8 * bg);
+
+  if (!rgb) {
+    return {
+      backgroundColor: `rgb(${mix(113, pageBg)}, ${mix(113, pageBg)}, ${mix(122, pageBg)})`,
+      borderColor: 'rgba(113,113,122,0.5)',
+      color: '#f4f4f5',
+    };
   }
-};
+
+  return {
+    // 20% warna + 80% background halaman → opaque, tidak ada teks belakang tembus
+    backgroundColor: `rgb(${mix(rgb.r, pageBg)}, ${mix(rgb.g, pageBg)}, ${mix(rgb.b, pageBg)})`,
+    borderColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.5)`,
+    color: '#f4f4f5',
+  };
+}
+
+function formatEventTimeRange(ev: Item): string {
+  if (!ev.start_time) return '';
+  const start = new Date(ev.start_time);
+  const startStr = start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (ev.end_time) {
+    const end = new Date(ev.end_time);
+    const endStr = end.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    if (startStr !== endStr) return `${startStr} – ${endStr}`;
+  }
+  return startStr;
+}
 
 const getTodoStyle = () => 'bg-zinc-900/70 border-dashed border-zinc-500/60 text-zinc-300';
 
@@ -44,6 +71,7 @@ export default function CalendarPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Item | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
 
   const [mounted, setMounted] = useState(false);
   const [baseDate, setBaseDate] = useState<Date | null>(null);
@@ -57,6 +85,18 @@ export default function CalendarPage() {
 
   // Filter deleted
   const items = useLiveQuery(() => db.items.filter((i) => !i.deleted_at).toArray()) || [];
+  const dbCategories = useLiveQuery(() => db.categories.toArray()) || [];
+
+  const categoryColorMap = useMemo(() => {
+    const map: Record<string, string> = { GCAL: '#A78BFA' };
+    for (const c of dbCategories) map[c.name.toUpperCase()] = c.color;
+    return map;
+  }, [dbCategories]);
+
+  const getBlockStyle = (cat: string): React.CSSProperties => {
+    const key = (cat || '').toUpperCase();
+    return buildBlockStyle(categoryColorMap[key]);
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -443,7 +483,7 @@ export default function CalendarPage() {
                 {visibleDays.map((day, i) => {
                   const isToday = day.toDateString() === todayStr;
                   return (
-                    <div key={i} className="flex-1 text-center py-2 md:py-2.5 border-r border-[#27272A]">
+                    <div key={i} className="flex-1 min-w-0 text-center py-2 md:py-2.5 border-r border-[#27272A]">
                       <p className="text-[9px] md:text-[10px] text-zinc-500 font-mono mb-0.5 md:mb-1">
                         {day.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}
                       </p>
@@ -471,12 +511,13 @@ export default function CalendarPage() {
                 {visibleDays.map((day, colIndex) => {
                   const dayAllDay = allDayEvents.filter((e) => isSameDay(new Date(e.start_time!), day));
                   return (
-                    <div key={colIndex} className="flex-1 border-r border-[#27272A] p-1 space-y-1">
+                    <div key={colIndex} className="flex-1 min-w-0 border-r border-[#27272A] p-1 space-y-1">
                       {dayAllDay.map((event) => (
                         <button
                           key={event.id}
                           onClick={() => openDetail(event)}
-                          className={`w-full text-left text-[10px] font-semibold px-2 py-0.5 rounded border truncate transition-transform hover:scale-[1.01] ${getBlockStyle(event.category)}`}
+                          className="w-full text-left text-[10px] font-semibold px-2 py-0.5 rounded border truncate transition-transform hover:scale-[1.01]"
+                          style={getBlockStyle(event.category)}
                           title={event.title}
                         >
                           {event.title}
@@ -501,7 +542,7 @@ export default function CalendarPage() {
                 </div>
 
                 {/* Kolom Hari */}
-                <div className="flex-1 relative flex">
+                <div className="flex-1 min-w-0 relative flex">
                   <div className="absolute inset-0 flex flex-col pointer-events-none">
                     {Array.from({ length: HOURS }).map((_, i) => (
                       <div
@@ -566,36 +607,50 @@ export default function CalendarPage() {
                     return (
                       <div
                         key={colIndex}
-                        className={`flex-1 border-r border-[#27272A]/50 relative ${
+                        className={`flex-1 min-w-0 border-r border-[#27272A]/50 relative ${
                           isTodayCol ? 'bg-blue-500/[0.03]' : ''
                         }`}
                       >
                         {placed.map(({ ev, top, height, col, totalCols }) => {
-                          const widthPct = 100 / totalCols;
-                          const leftPct = col * widthPct;
+                          // ✅ INDENT lebih lebar biar judul event belakang tetap kebaca
+                          const INDENT = 16;
+                          // ✅ stagger vertikal kecil biar efek cascade terasa diagonal
+                          const VERTICAL_STAGGER = 2;
+
+                          const leftPx = 2 + col * INDENT;
+                          const rightPx = 2;
+                          const verticalOffset = totalCols > 1 ? col * VERTICAL_STAGGER : 0;
+                          const topPx = top + verticalOffset;
+                          const adjustedHeight = Math.max(height - verticalOffset, 24);
+
+                          const isHovered = hoveredEventId === ev.id;
+                          const baseStyle = getBlockStyle(ev.category);
+
                           return (
                             <button
                               key={ev.id}
                               onClick={() => openDetail(ev)}
-                              className={`absolute text-left rounded-md border px-1.5 py-1 overflow-hidden transition-all hover:z-30 hover:scale-[1.01] ${getBlockStyle(
-                                ev.category
-                              )} ${totalCols > 1 ? 'opacity-85 backdrop-blur-sm' : ''}`}
+                              onMouseEnter={() => setHoveredEventId(ev.id)}
+                              onMouseLeave={() =>
+                                setHoveredEventId((cur) => (cur === ev.id ? null : cur))
+                              }
+                              title={`${ev.title} — ${formatEventTimeRange(ev)}`}
+                              className="absolute text-left rounded-md border px-1 py-1 overflow-hidden transition-all hover:scale-[1.01] flex flex-col items-start justify-start"
                               style={{
-                                top: `${top}px`,
-                                height: `${height}px`,
-                                left: `calc(${leftPct}% + 2px)`,
-                                width: `calc(${widthPct}% - 4px)`,
-                                zIndex: 10 + col,
+                                ...baseStyle,
+                                top: `${topPx}px`,
+                                height: `${adjustedHeight}px`,
+                                left: `${leftPx}px`,
+                                right: `${rightPx}px`,
+                                zIndex: isHovered ? 999 : 10 + col,
                               }}
                             >
-                              <div className="text-[10px] font-bold leading-tight truncate">{ev.title}</div>
-                              {height > 38 && (
-                                <div className="text-[8px] opacity-80 font-mono truncate">
-                                  {new Date(ev.start_time!).toLocaleTimeString('en-US', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                    hour12: false,
-                                  })}
+                              <div className="text-[10px] font-bold leading-tight truncate w-full">
+                                {ev.title}
+                              </div>
+                              {height > 30 && (
+                                <div className="text-[8px] opacity-80 font-mono truncate w-full">
+                                  {formatEventTimeRange(ev)}
                                 </div>
                               )}
                             </button>

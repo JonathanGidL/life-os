@@ -56,6 +56,19 @@ export const STATUS_DEFAULT_COLORS: Record<string, string> = {
   'NOT STUDIED': '#F59E0B',
 };
 
+export const NOTION_COLORS: { key: string; name: string; hex: string }[] = [
+  { key: 'default', name: 'Default', hex: '#9ca3af' },
+  { key: 'gray', name: 'Gray', hex: '#71717a' },
+  { key: 'brown', name: 'Brown', hex: '#b8825a' },
+  { key: 'orange', name: 'Orange', hex: '#fb923c' },
+  { key: 'yellow', name: 'Yellow', hex: '#fbbf24' },
+  { key: 'green', name: 'Green', hex: '#4ade80' },
+  { key: 'blue', name: 'Blue', hex: '#60a5fa' },
+  { key: 'purple', name: 'Purple', hex: '#c084fc' },
+  { key: 'pink', name: 'Pink', hex: '#f472b6' },
+  { key: 'red', name: 'Red', hex: '#f87171' },
+];
+
 export function hexToRgb(hex: string) {
   const m = hex.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
   if (!m) return null;
@@ -64,10 +77,9 @@ export function hexToRgb(hex: string) {
 
 export function resolvePillStyle(
   label: string,
-  colorMap?: Record<string, string>,
-  statusMode = false
+  colorMap?: Record<string, string>
 ): React.CSSProperties | undefined {
-  const color = colorMap?.[label] || (statusMode ? STATUS_DEFAULT_COLORS[label] : undefined);
+  const color = colorMap?.[label];
   if (!color) return undefined;
   const rgb = hexToRgb(color);
   if (!rgb) return undefined;
@@ -86,33 +98,6 @@ export function inferFieldMeta(name: string, values: any[]): Partial<Field> {
   const lower = name.toLowerCase();
   const nonNull = values.filter((v) => v !== null && v !== undefined && v !== '');
   const uniqueStrings = Array.from(new Set(nonNull.map((v) => String(v).trim()).filter(Boolean)));
-
-  // Formula-like names get a sensible default expression
-  if (/(days?\s*left|sisa\s*hari|countdown|remaining)/i.test(name)) {
-    return {
-      type: 'formula',
-      formulaExpression: `ifs(
-  empty({Date}), "-",
-  daysLeft({Date}) < 0, style(format("{}d ago", abs(daysLeft({Date}))), "danger"),
-  daysLeft({Date}) == 0, style("Today", "warn"),
-  daysLeft({Date}) <= 3, style(format("{}d left", daysLeft({Date})), "warn"),
-  style(format("{}d left", daysLeft({Date})), "good")
-)`,
-    };
-  }
-  if (/(^|\b)grade(\b|$)|predikat|nilai\s*huruf/i.test(lower)) {
-    return {
-      type: 'formula',
-      formulaExpression: `ifs(
-  empty({Score}), "-",
-  {Score} >= 90, style("A", "good"),
-  {Score} >= 80, style("B", "good"),
-  {Score} >= 70, style("C", "warn"),
-  {Score} >= 60, style("D", "warn"),
-  style("E", "danger")
-)`,
-    };
-  }
 
   const nonNullStr = nonNull.filter((v) => typeof v === 'string');
   if (
@@ -496,15 +481,24 @@ function normalizeResult(raw: any): FormulaResult {
 
 export function getLegacyDefaultExpression(field: Field): string {
   const type = (field as any).formulaType;
-  if (type === 'days_left') return 'daysLeft({Date})';
+  if (type === 'days_left') {
+    return `ifs(
+  empty({Date}), "",
+  daysLeft({Date}) < 0, style(format("{} days", daysLeft({Date})), "danger"),
+  daysLeft({Date}) <= 3, style(format("{} days", daysLeft({Date})), "danger"),
+  daysLeft({Date}) <= 7, style(format("{} days", daysLeft({Date})), "warn"),
+  format("{} days", daysLeft({Date}))
+)`;
+  }
   if (type === 'grade') {
     return `ifs(
-  empty({Score}), "-",
-  {Score} >= 90, style("A", "good"),
-  {Score} >= 80, style("B", "good"),
-  {Score} >= 70, style("C", "warn"),
-  {Score} >= 60, style("D", "warn"),
-  style("E", "danger")
+  empty({Score}), "",
+  {Score} > 100 || {Score} < 0, style("#INV", "neutral"),
+  {Score} >= 93, style("A", "good"),
+  {Score} >= 85, style("B", "#eab308"),
+  {Score} >= 75, style("C", "#f97316"),
+  {Score} >= 0, style("R", "danger"),
+  ""
 )`;
   }
   return '';

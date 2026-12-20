@@ -8,7 +8,7 @@ import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea
 import { Plus } from 'lucide-react';
 import AddEventModal from '@/components/AddEventModal';
 import AppLayout from '@/components/layout/AppLayout';
-import { getPillClass, resolvePillStyle, STATUS_DEFAULT_COLORS } from '@/lib/field-utils';
+import { getPillClass, resolvePillStyle } from '@/lib/field-utils';
 
 export default function KanbanPage() {
   const [mounted, setMounted] = useState(false);
@@ -31,7 +31,7 @@ export default function KanbanPage() {
     return Array.from(new Set([...(fromField.length ? fromField : defaults), ...fromItems]));
   }, [statusField, allItems, category]);
 
-  const colorMap = statusField?.optionColors || STATUS_DEFAULT_COLORS;
+  const colorMap = statusField?.optionColors || {};
 
   const itemsInCategory = useMemo(
     () => allItems.filter((i) => i.category?.toUpperCase() === category.toUpperCase()),
@@ -76,7 +76,7 @@ export default function KanbanPage() {
         <div className="flex gap-6 h-full items-start overflow-x-auto pb-10 custom-scrollbar">
           {columns.map((col) => {
             const columnTasks = itemsInCategory.filter((i) => (i.status || 'Not Started').toLowerCase() === col.toLowerCase());
-            const style = resolvePillStyle(col, colorMap, true);
+            const style = resolvePillStyle(col, colorMap);
             const dotStyle = style ? { backgroundColor: style.color } : undefined;
             return (
               <div key={col} className="w-[280px] md:w-80 shrink-0 flex flex-col bg-[#121215] border border-[#27272A] rounded-2xl max-h-[calc(100vh-160px)] shadow-lg">

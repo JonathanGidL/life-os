@@ -6,6 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Field, type Item } from '@/lib/db';
 import { evaluateFormula, getLegacyDefaultExpression } from '@/lib/field-utils';
 import { v4 as uuidv4 } from 'uuid';
+import FieldOptionsEditor, { type OptionItem } from './FieldOptionsEditor';
 
 type FieldType = Field['type'];
 
@@ -29,23 +30,24 @@ const FORMULA_TEMPLATES: { name: string; description: string; expression: string
     name: 'Days Left',
     description: 'Hitung mundur hari dengan pewarnaan otomatis',
     expression: `ifs(
-  empty({Date}), "-",
-  daysLeft({Date}) < 0, style(format("{}d ago", abs(daysLeft({Date}))), "danger"),
-  daysLeft({Date}) == 0, style("Today", "warn"),
-  daysLeft({Date}) <= 3, style(format("{}d left", daysLeft({Date})), "warn"),
-  style(format("{}d left", daysLeft({Date})), "good")
+  empty({Date}), "",
+  daysLeft({Date}) < 0, style(format("{} days", daysLeft({Date})), "danger"),
+  daysLeft({Date}) <= 3, style(format("{} days", daysLeft({Date})), "danger"),
+  daysLeft({Date}) <= 7, style(format("{} days", daysLeft({Date})), "warn"),
+  format("{} days", daysLeft({Date}))
 )`,
   },
   {
     name: 'Grade',
-    description: 'Nilai huruf dari field {Score}',
+    description: 'Nilai huruf dari field {Score} (A/B/C/R)',
     expression: `ifs(
-  empty({Score}), "-",
-  {Score} >= 90, style("A", "good"),
-  {Score} >= 80, style("B", "good"),
-  {Score} >= 70, style("C", "warn"),
-  {Score} >= 60, style("D", "warn"),
-  style("E", "danger")
+  empty({Score}), "",
+  {Score} > 100 || {Score} < 0, style("#INV", "neutral"),
+  {Score} >= 93, style("A", "good"),
+  {Score} >= 85, style("B", "#eab308"),
+  {Score} >= 75, style("C", "#f97316"),
+  {Score} >= 0, style("R", "danger"),
+  ""
 )`,
   },
   {
@@ -72,7 +74,7 @@ const FORMULA_HELP: { name: string; sig: string; desc: string }[] = [
   { name: 'daysLeft()', sig: 'daysLeft({Date})', desc: 'Hari menuju tanggal (negatif jika sudah lewat).' },
   { name: 'daysBetween()', sig: 'daysBetween(a, b, "days"|"months"|"years")', desc: 'Selisih hari/bulan/tahun antara dua tanggal.' },
   { name: 'formatDate()', sig: 'formatDate({Date}, "DD MMM YYYY")', desc: 'Format tanggal sesuai pola.' },
-  { name: 'empty()', sig: 'empty(x)', desc: 'true jika kosong (null/undefined/string kosong/array kosong).' },
+  { name: 'empty()', sig: 'empty(x)', desc: 'true jika kosong.' },
   { name: 'format()', sig: 'format("{} hari", 5)', desc: 'Substitusi {} dengan argumen berurutan.' },
   { name: 'style()', sig: 'style(text, "good"|"warn"|"danger"|"info"|"#hex")', desc: 'Beri warna pill ke hasil teks.' },
   { name: 'if()', sig: 'if(cond, then, else)', desc: 'Kondisional (bisa juga ditulis IF).' },
@@ -86,15 +88,17 @@ export default function AddFieldModal({
   onClose,
   categoryName,
   fieldToEdit,
+  presetCreatedAt,
 }: {
   isOpen: boolean;
   onClose: () => void;
   categoryName: string;
   fieldToEdit?: Field | null;
+  presetCreatedAt?: string;
 }) {
   const [name, setName] = useState('');
   const [type, setType] = useState<FieldType>('text');
-  const [optionsInput, setOptionsInput] = useState('');
+  const [optionsList, setOptionsList] = useState<OptionItem[]>([]);
   const [formulaExpression, setFormulaExpression] = useState('');
   const [showHelp, setShowHelp] = useState(false);
   const [previewResult, setPreviewResult] = useState('');
@@ -118,7 +122,10 @@ export default function AddFieldModal({
     if (fieldToEdit) {
       setName(fieldToEdit.name === '__status_options' ? 'Status' : fieldToEdit.name);
       setType(fieldToEdit.type);
-      setOptionsInput((fieldToEdit.options || []).join(', '));
+      const colors = fieldToEdit.optionColors || {};
+      setOptionsList(
+        (fieldToEdit.options || []).map((n) => ({ name: n, color: colors[n] }))
+      );
       let expr = fieldToEdit.formulaExpression || '';
       if (!expr && fieldToEdit.type === 'formula') {
         expr = getLegacyDefaultExpression(fieldToEdit);
@@ -127,7 +134,7 @@ export default function AddFieldModal({
     } else {
       setName('');
       setType('text');
-      setOptionsInput('');
+      setOptionsList([]);
       setFormulaExpression('');
     }
     setShowHelp(false);
@@ -152,15 +159,9 @@ export default function AddFieldModal({
           priority: 'Medium',
           is_all_day: false,
           metadata: {
-            Score: 95,
-            Nilai: 95,
-            Done: 3,
-            Total: 5,
-            Priority: 'High',
-            Difficulty: 'Mid',
-            Notes: 'Sample',
-            Description: 'Sample',
-            Link: 'https://example.com',
+            Score: 95, Nilai: 95, Done: 3, Total: 5,
+            Priority: 'High', Difficulty: 'Mid', Notes: 'Sample',
+            Description: 'Sample', Link: 'https://example.com',
           },
           start_time: new Date(Date.now() + 5 * 86400000).toISOString(),
           end_time: new Date(Date.now() + 5 * 86400000 + 3600000).toISOString(),
@@ -192,14 +193,20 @@ export default function AddFieldModal({
     e.preventDefault();
     if (!name.trim()) return;
 
-    const parsedOptions = ['select', 'multi_select', 'status'].includes(type)
-      ? optionsInput.split(',').map((s) => s.trim()).filter(Boolean)
-      : [];
+    const isOptionType = ['select', 'multi_select', 'status'].includes(type);
+    const parsedOptions = isOptionType ? optionsList.map((o) => o.name) : [];
+    const parsedColors: Record<string, string> = {};
+    if (isOptionType) {
+      for (const o of optionsList) {
+        if (o.color) parsedColors[o.name] = o.color;
+      }
+    }
 
     const fieldData: Omit<Field, 'id' | 'categoryName' | 'created_at'> = {
       name: fieldToEdit?.name === '__status_options' ? '__status_options' : name.trim(),
       type,
       options: parsedOptions,
+      optionColors: Object.keys(parsedColors).length > 0 ? parsedColors : undefined,
       formulaExpression: type === 'formula' ? formulaExpression.trim() : undefined,
     };
 
@@ -210,7 +217,7 @@ export default function AddFieldModal({
         id: uuidv4(),
         categoryName,
         ...fieldData,
-        created_at: new Date().toISOString(),
+        created_at: presetCreatedAt || new Date().toISOString(),
       });
     }
     onClose();
@@ -248,7 +255,7 @@ export default function AddFieldModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={fieldToEdit?.name === '__status_options'}
-              placeholder="Misal: Days Left"
+              placeholder="Misal: Priority Level"
               className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 disabled:opacity-60"
               autoFocus
             />
@@ -269,16 +276,8 @@ export default function AddFieldModal({
 
           {['select', 'multi_select', 'status'].includes(type) && (
             <div>
-              <label className="block text-xs font-bold text-zinc-500 mb-1.5 font-mono">
-                PILIHAN (PISAHKAN DENGAN KOMA)
-              </label>
-              <input
-                type="text"
-                value={optionsInput}
-                onChange={(e) => setOptionsInput(e.target.value)}
-                placeholder="High, Mid, Low"
-                className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
-              />
+              <label className="block text-xs font-bold text-zinc-500 mb-1.5 font-mono">PILIHAN</label>
+              <FieldOptionsEditor value={optionsList} onChange={setOptionsList} />
             </div>
           )}
 
@@ -299,7 +298,7 @@ export default function AddFieldModal({
               <textarea
                 value={formulaExpression}
                 onChange={(e) => setFormulaExpression(e.target.value)}
-                placeholder={`Misal: daysLeft({Date})`}
+                placeholder="Misal: daysLeft({Date})"
                 className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500 font-mono resize-none h-32"
                 spellCheck={false}
               />
@@ -313,7 +312,6 @@ export default function AddFieldModal({
                 </div>
               )}
 
-              {/* Field references */}
               <div>
                 <p className="text-[10px] text-zinc-500 font-mono mb-1">FIELD YANG BISA DIRUJUK:</p>
                 <div className="flex flex-wrap gap-1">
@@ -330,7 +328,6 @@ export default function AddFieldModal({
                 </div>
               </div>
 
-              {/* Templates */}
               <div>
                 <p className="text-[10px] text-zinc-500 font-mono mb-1 flex items-center gap-1">
                   <Wand2 className="w-3 h-3" /> TEMPLATE CEPAT:
@@ -350,7 +347,6 @@ export default function AddFieldModal({
                 </div>
               </div>
 
-              {/* Help panel */}
               {showHelp && (
                 <div className="bg-[#0f0f12] border border-[#27272A] rounded-xl p-3 max-h-64 overflow-y-auto custom-scrollbar">
                   <p className="text-[11px] font-semibold text-white mb-2">Fungsi &amp; Sintaks</p>
@@ -364,12 +360,6 @@ export default function AddFieldModal({
                         <p className="text-zinc-400 mt-0.5">{h.desc}</p>
                       </div>
                     ))}
-                  </div>
-                  <div className="mt-3 pt-2 border-t border-[#27272A] text-[10px] text-zinc-500">
-                    <p><strong className="text-zinc-300">Contoh:</strong></p>
-                    <p className="font-mono text-blue-300 mt-1">daysLeft({'{Date}'})</p>
-                    <p className="font-mono text-blue-300 mt-0.5">style(format(&quot;{'{ }'}d&quot;, 5), &quot;warn&quot;)</p>
-                    <p className="font-mono text-blue-300 mt-0.5">ifs({'{Score}'} &gt;= 90, &quot;A&quot;, &quot;B&quot;)</p>
                   </div>
                 </div>
               )}
