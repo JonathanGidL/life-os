@@ -2,29 +2,24 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, ensureDefaultCategories } from '@/lib/db';
 import { syncFromCloud } from '@/lib/sync';
 import {
   Search, Plus, Clock, Calendar as CalendarIcon, MoreHorizontal,
   RefreshCw, ListTodo, CheckSquare, Square, ChevronLeft, ChevronRight,
+  LayoutDashboard, Pencil,
 } from 'lucide-react';
 import AddEventModal from '@/components/AddEventModal';
 import AddCategoryModal from '@/components/AddCategoryModal';
 import CategoryTableView from '@/components/CategoryTableView';
 import AppLayout from '@/components/layout/AppLayout';
+import EditCategoryModal from '@/components/EditCategoryModal';
+import { db, ensureDefaultCategories, type Category } from '@/lib/db';
 
-const getCategoryColor = (cat: string) => {
-  switch (cat?.toUpperCase()) {
-    case 'TESTS': return 'bg-rose-500';
-    case 'ASSIGNMENTS': return 'bg-amber-500';
-    case 'TO & COMPS':
-    case 'COMPS': return 'bg-emerald-500';
-    case 'TRAININGS': return 'bg-blue-500';
-    case 'CLUBS & ACTS':
-    case 'CLUBS': return 'bg-purple-500';
-    default: return 'bg-zinc-500';
-  }
-};
+function hexToRgbDot(hex: string) {
+  const m = hex.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (!m) return null;
+  return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
+}
 
 const getStatusStyle = (status: string) => {
   const s = status?.toLowerCase() || '';
@@ -44,6 +39,7 @@ export default function Dashboard() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [mounted, setMounted] = useState(false);
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
   const [selectedMiniDate, setSelectedMiniDate] = useState<Date | null>(null);
@@ -51,6 +47,17 @@ export default function Dashboard() {
 
   const items = useLiveQuery(() => db.items.toArray()) || [];
   const dbCategories = useLiveQuery(() => db.categories.toArray()) || [];
+
+  const categoryColorMap = useMemo(() => {
+    const map: Record<string, string> = { GCAL: '#A78BFA' };
+    for (const c of dbCategories) map[c.name.toUpperCase()] = c.color;
+    return map;
+  }, [dbCategories]);
+
+  const getCategoryDotStyle = (cat: string): React.CSSProperties => {
+    const key = (cat || '').toUpperCase();
+    return { backgroundColor: categoryColorMap[key] || '#71717A' };
+  };
 
   const categories = [
     { label: 'All', value: 'All' },
@@ -135,23 +142,63 @@ export default function Dashboard() {
 
   const openSearch = () => window.dispatchEvent(new CustomEvent('orbit:open-search'));
 
+  const handleEditCategory = async (newName: string, newColor: string) => {
+    if (!editingCategory) return;
+    const oldName = editingCategory.name;
+    const newNameUpper = newName.toUpperCase();
+
+    if (newNameUpper !== oldName) {
+      await db.items.where('category').equals(oldName).modify({ category: newNameUpper });
+      await db.fields.where('categoryName').equals(oldName).modify({ categoryName: newNameUpper });
+      await db.categories.update(editingCategory.id, { name: newNameUpper, color: newColor });
+      if (activeCategory === oldName) setActiveCategory(newNameUpper);
+    } else {
+      await db.categories.update(editingCategory.id, { color: newColor });
+    }
+    syncFromCloud();
+  };
+
   return (
     <AppLayout>
       <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-10">
         <div className="flex items-center gap-2 bg-[#121215] border border-[#27272A] p-1 rounded-xl overflow-x-auto custom-scrollbar w-full md:w-auto">
-          {categories.map((cat) => (
-            <button
-              key={cat.value}
-              onClick={() => setActiveCategory(cat.value)}
-              className={`whitespace-nowrap px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                activeCategory === cat.value
-                  ? 'bg-blue-500/20 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.1)] border border-blue-500/30'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              {cat.label}
-            </button>
+          {/* All chip = Dashboard */}
+          <button
+            onClick={() => setActiveCategory('All')}
+            className={`whitespace-nowrap px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${
+              activeCategory === 'All'
+                ? 'bg-blue-500/20 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.1)] border border-blue-500/30'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <LayoutDashboard className="w-4 h-4" />
+            All
+          </button>
+
+          {/* Category chips */}
+          {dbCategories.map((c) => (
+            <div key={c.id} className="relative group shrink-0">
+              <button
+                onClick={() => setActiveCategory(c.name)}
+                className={`whitespace-nowrap pl-4 pr-7 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                  activeCategory === c.name
+                    ? 'bg-blue-500/20 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.1)] border border-blue-500/30'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color }} />
+                {c.name}
+              </button>
+              <button
+                onClick={() => setEditingCategory(c)}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-0.5 rounded text-zinc-400 hover:text-white transition-opacity"
+                title="Edit kategori"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            </div>
           ))}
+
           <button
             onClick={() => setIsCategoryModalOpen(true)}
             className="p-1.5 ml-1 rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181C] transition-colors"
@@ -290,7 +337,8 @@ export default function Dashboard() {
                         {dayEvents.slice(0, 3).map((ev) => (
                           <span
                             key={ev.id}
-                            className={`w-1 h-1 rounded-full ${getCategoryColor(ev.category)}`}
+                            className="w-1 h-1 rounded-full"
+                            style={getCategoryDotStyle(ev.category)}
                           />
                         ))}
                       </div>
@@ -300,22 +348,65 @@ export default function Dashboard() {
               </div>
 
               <div className="mt-4 pt-4 border-t border-[#27272A]">
-                <p className="text-[10px] font-bold text-zinc-500 tracking-wider font-mono mb-1">
-                  {selectedMiniDate
-                    ? selectedMiniDate
-                        .toLocaleDateString('en-US', {
-                          weekday: 'long',
-                          month: 'short',
-                          day: 'numeric',
-                        })
-                        .toUpperCase()
-                    : 'TODAY'}
-                </p>
-                <p className="text-xs text-zinc-400">
-                  {eventsOnSelectedDate.length > 0
-                    ? `${eventsOnSelectedDate.length} event(s) pada tanggal ini.`
-                    : 'Tidak ada event pada tanggal ini.'}
-                </p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[10px] font-bold text-zinc-500 tracking-wider font-mono">
+                    {selectedMiniDate
+                      ? selectedMiniDate
+                          .toLocaleDateString('en-US', {
+                            weekday: 'long',
+                            month: 'short',
+                            day: 'numeric',
+                          })
+                          .toUpperCase()
+                      : 'TODAY'}
+                  </p>
+                  {eventsOnSelectedDate.length > 0 && (
+                    <span className="text-[10px] font-mono text-zinc-500 bg-[#18181C] border border-[#27272A] px-1.5 py-0.5 rounded">
+                      {eventsOnSelectedDate.length}
+                    </span>
+                  )}
+                </div>
+
+                {eventsOnSelectedDate.length === 0 ? (
+                  <p className="text-xs text-zinc-500">Tidak ada event pada tanggal ini.</p>
+                ) : (
+                  <div className="space-y-1 max-h-[160px] overflow-y-auto custom-scrollbar pr-1">
+                    {[...eventsOnSelectedDate]
+                      .sort(
+                        (a, b) =>
+                          new Date(a.start_time!).getTime() - new Date(b.start_time!).getTime()
+                      )
+                      .map((ev) => {
+                        const d = new Date(ev.start_time!);
+                        const timeStr = ev.is_all_day
+                          ? 'ALL DAY'
+                          : d.toLocaleTimeString('en-US', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: false,
+                            });
+                        return (
+                          <div
+                            key={ev.id}
+                            className="flex items-center gap-2 px-2 py-1 rounded-md bg-[#18181C] border border-[#27272A]/60 hover:border-zinc-600 transition-colors"
+                            title={`${ev.title} • ${timeStr}`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${getCategoryDotStyle(
+                                ev.category
+                              )}`}
+                            />
+                            <span className="flex-1 text-[11px] text-zinc-300 truncate">
+                              {ev.title || 'Untitled'}
+                            </span>
+                            <span className="text-[9px] font-mono text-zinc-500 shrink-0">
+                              {timeStr}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -437,7 +528,7 @@ export default function Dashboard() {
                         </p>
                         <div className="flex items-center gap-2 mt-2.5 flex-wrap">
                           <span className="flex items-center gap-1.5 text-[10px] text-zinc-400 bg-[#121215] border border-[#27272A] px-2 py-0.5 rounded-md">
-                            <span className={`w-1.5 h-1.5 rounded-full ${getCategoryColor(task.category)}`} />
+                            <span className="w-1.5 h-1.5 rounded-full" style={getCategoryDotStyle(task.category)} />
                             {task.category || 'GENERAL'}
                           </span>
                           {task.start_time && (
@@ -462,6 +553,12 @@ export default function Dashboard() {
 
       <AddEventModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
       <AddCategoryModal isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} />
+      <EditCategoryModal
+        open={!!editingCategory}
+        onClose={() => setEditingCategory(null)}
+        category={editingCategory}
+        onSave={handleEditCategory}
+      />
     </AppLayout>
   );
 }
