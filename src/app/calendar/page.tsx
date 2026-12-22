@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, Item } from '@/lib/db';
+import { db, type Item, type NoteLabel } from '@/lib/db';
 import { syncFromCloud } from '@/lib/sync';
 import { expandAllRecurrences } from '@/lib/recurrence';
 import {
@@ -55,7 +55,18 @@ function formatEventTimeRange(ev: Item): string {
   return startStr;
 }
 
-const getTodoStyle = () => 'bg-zinc-900/70 border-dashed border-zinc-500/60 text-zinc-300';
+function getTodoStyle(todo: Item, taskLabelColorMap: Record<string, string>): React.CSSProperties {
+  const c = taskLabelColorMap[todo.category || ''] || '#71717a';
+  const m = c.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (!m) return { backgroundColor: 'rgba(113,113,122,0.2)', borderColor: 'rgba(113,113,122,0.5)', color: '#f4f4f5', borderStyle: 'dashed' };
+  const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+  return {
+    backgroundColor: `rgba(${r},${g},${b},0.22)`,
+    borderColor: `rgba(${r},${g},${b},0.55)`,
+    color: '#f4f4f5',
+    borderStyle: 'dashed',
+  };
+}
 
 const startOfDay = (d: Date) => {
   const x = new Date(d);
@@ -87,6 +98,19 @@ export default function CalendarPage() {
   // Filter deleted
   const items = useLiveQuery(() => db.items.filter((i) => !i.deleted_at).toArray()) || [];
   const dbCategories = useLiveQuery(() => db.categories.toArray()) || [];
+  const dbLabels = useLiveQuery(() => db.noteLabels.toArray()) || [];
+  const labelColorMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const l of dbLabels) m[l.name] = l.color;
+    return m;
+  }, [dbLabels]);
+  const dbTaskLabels = useLiveQuery(() => db.taskLabels.toArray()) || [];
+  const taskLabelColorMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const l of dbTaskLabels) m[l.name] = l.color;
+    return m;
+  }, [dbTaskLabels]);
+  const [hiddenCats, setHiddenCats] = useState<Set<string>>(new Set());
 
   const categoryColorMap = useMemo(() => {
     const map: Record<string, string> = { GCAL: '#A78BFA' };
@@ -103,11 +127,31 @@ export default function CalendarPage() {
     setMounted(true);
     setBaseDate(new Date());
     setNow(new Date());
+    try {
+      const raw = localStorage.getItem('orbit-cal-hidden');
+      setHiddenCats(new Set(raw ? JSON.parse(raw) : []));
+    } catch {}
     syncFromCloud();
 
     const timer = setInterval(() => setNow(new Date()), 60 * 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem('orbit-cal-hidden', JSON.stringify(Array.from(hiddenCats))); } catch {}
+  }, [hiddenCats]);
+
+  const toggleCat = (key: string) => setHiddenCats((prev) => {
+    const n = new Set(prev);
+    if (n.has(key)) n.delete(key); else n.add(key);
+    return n;
+  });
+
+  const catChips = useMemo(() => {
+    const ev = dbCategories.map((c) => ({ key: `event:${c.name}`, label: c.name, color: c.color, kind: 'event' as const }));
+    const tk = dbTaskLabels.map((l) => ({ key: `task:${l.name}`, label: l.name, color: l.color, kind: 'task' as const }));
+    return [...ev, ...tk];
+  }, [dbCategories, dbTaskLabels]);
 
   useEffect(() => {
     if (!mounted || !now || !scrollRef.current || scrolledOnce.current) return;
@@ -153,9 +197,12 @@ export default function CalendarPage() {
       if (!item.start_time) return false;
       const d = new Date(item.start_time);
       if (isNaN(d.getTime())) return false;
+      const isTask = item.type === 'task';
+      const key = `${isTask ? 'task' : 'event'}:${item.category || ''}`;
+      if (hiddenCats.has(key)) return false;
       return visibleDays.some((vd) => isSameDay(vd, d));
     });
-  }, [expandedItems, visibleDays]);
+  }, [expandedItems, visibleDays, hiddenCats]);
 
   const timedEvents = useMemo(
     () => allItemsInRange.filter((i) => i.type !== 'task' && i.type !== 'note' && !i.is_all_day),
@@ -171,8 +218,8 @@ export default function CalendarPage() {
   );
 
   const undatedTodos = useMemo(
-    () => items.filter((i) => i.type === 'task'),
-    [items]
+    () => items.filter((i) => i.type === 'task' && !hiddenCats.has(`task:${i.category || ''}`)),
+    [items, hiddenCats]
   );
 
   const openDetail = (item: Item) => {
@@ -485,6 +532,30 @@ export default function CalendarPage() {
             </div>
           </div>
 
+          <div className="flex items-center gap-1.5 px-3 py-2 border-b border-[#27272A] overflow-x-auto custom-scrollbar">
+            <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider shrink-0">Show</span>
+            {catChips.map((chip) => {
+              const hidden = hiddenCats.has(chip.key);
+              return (
+                <button
+                  key={chip.key}
+                  onClick={() => toggleCat(chip.key)}
+                  className={`shrink-0 flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] transition-all ${
+                    chip.kind === 'task' ? 'border-dashed' : ''
+                  } ${
+                    hidden
+                      ? 'opacity-40 line-through border-[#27272A] text-zinc-500 bg-[#121215]'
+                      : 'border-[#27272A] text-zinc-300 bg-[#18181C] hover:border-blue-500/40'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: chip.color }} />
+                  {chip.kind === 'task' && <span className="text-[8px] font-mono text-zinc-500">T</span>}
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Grid */}
           <div ref={scrollRef} className="flex-1 overflow-auto custom-scrollbar relative">
             <div className="min-w-[700px] flex flex-col relative" style={{ height: `${HOURS * PIXELS_PER_HOUR + 60}px` }}>
@@ -675,13 +746,11 @@ export default function CalendarPage() {
                             <button
                               key={todo.id}
                               onClick={() => openDetail(todo)}
-                              className={`absolute left-1 right-1 rounded-md border px-1.5 py-1 text-left overflow-hidden transition-all hover:z-30 ${getTodoStyle()}`}
-                              style={{ top: `${top + idx * 4}px`, height: '26px', zIndex: 15 }}
+                              className="absolute left-1 right-1 rounded-md border px-1.5 py-1 text-left overflow-hidden transition-all hover:z-30 flex items-center gap-1"
+                              style={{ ...getTodoStyle(todo, taskLabelColorMap), top: `${top + idx * 4}px`, height: '26px', zIndex: 15 }}
                             >
-                              <div className="flex items-center gap-1 text-[9px] font-medium truncate">
-                                <CheckSquare className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-                                {todo.title}
-                              </div>
+                              <span className="text-[8px] font-bold text-amber-400 shrink-0">✓</span>
+                              <span className="text-[9px] font-medium truncate">{todo.title}</span>
                             </button>
                           );
                         })}
