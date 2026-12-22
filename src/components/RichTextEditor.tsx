@@ -1,84 +1,134 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Bold, Italic, Strikethrough, List, ListOrdered, Heading2, Undo, Redo } from 'lucide-react';
+import { TextStyle, Color } from '@tiptap/extension-text-style';
+import Highlight from '@tiptap/extension-highlight';
+import Image from '@tiptap/extension-image';
+import { TaskList, TaskItem } from '@tiptap/extension-list';
+import {
+  Bold, Italic, Strikethrough, Underline as UnderlineIcon, List, ListOrdered,
+  Heading1, Heading2, Heading3, Undo, Redo, Image as ImageIcon, CheckSquare,
+  Highlighter, Palette,
+} from 'lucide-react';
 
-export default function RichTextEditor({ content, onChange }: { content: string, onChange: (html: string) => void }) {
+const COLORS = [
+  '#f4f4f5', '#f87171', '#fb923c', '#fbbf24', '#4ade80',
+  '#60a5fa', '#c084fc', '#f472b6', '#94a3b8', '#ef4444',
+  '#22c55e', '#3b82f6', '#a855f7', '#eab308', '#14b8a6',
+];
+
+export default function RichTextEditor({ content, onChange }: { content: string; onChange: (html: string) => void }) {
+  const [palette, setPalette] = useState<'text' | 'highlight' | null>(null);
+
   const editor = useEditor({
-    extensions: [StarterKit],
-    content: content,
-    immediatelyRender: false, // Mencegah error Hydration di Next.js
+    extensions: [
+      StarterKit,
+      TextStyle,
+      Color,
+      Highlight.configure({ multicolor: true }),
+      Image,
+      TaskList,
+      TaskItem.configure({ nested: true }),
+    ],
+    content,
+    immediatelyRender: false,
     editorProps: {
       attributes: {
-        // Styling dasar saat mengetik
-        class: 'prose prose-invert max-w-none focus:outline-none min-h-[500px] text-gray-300 leading-relaxed',
+        class: 'prose prose-invert max-w-none focus:outline-none min-h-[400px] text-gray-300 leading-relaxed',
       },
     },
-    onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
-    },
+    onUpdate: ({ editor }) => onChange(editor.getHTML()),
   });
+
+  const addImage = () => {
+    if (!editor) return;
+    const url = prompt('URL gambar:');
+    if (url) editor.chain().focus().setImage({ src: url }).run();
+  };
+
+  useEffect(() => {
+    if (!editor) return;
+    const handler = (e: KeyboardEvent) => {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+      const key = e.key.toLowerCase();
+      const map: Record<string, () => void> = {
+        b: () => editor.chain().focus().toggleBold().run(),
+        i: () => editor.chain().focus().toggleItalic().run(),
+        u: () => editor.chain().focus().toggleUnderline().run(),
+        s: () => editor.chain().focus().toggleStrike().run(),
+        '1': () => editor.chain().focus().toggleHeading({ level: 1 }).run(),
+        '2': () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
+        '3': () => editor.chain().focus().toggleHeading({ level: 3 }).run(),
+        l: () => editor.chain().focus().toggleBulletList().run(),
+        o: () => editor.chain().focus().toggleOrderedList().run(),
+        t: () => editor.chain().focus().toggleTaskList().run(),
+        c: () => setPalette((p) => (p === 'text' ? null : 'text')),
+        h: () => setPalette((p) => (p === 'highlight' ? null : 'highlight')),
+        p: addImage,
+        z: () => editor.chain().focus().undo().run(),
+        y: () => editor.chain().focus().redo().run(),
+      };
+      const fn = map[key];
+      if (fn) { e.preventDefault(); fn(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [editor]);
 
   if (!editor) return null;
 
+  const btnCls = (active: boolean) =>
+    `p-2 rounded-lg transition-colors hover:bg-[#181C26] ${active ? 'bg-[#181C26] text-blue-400' : 'text-gray-400'}`;
+
   return (
     <div className="flex flex-col h-full">
-      {/* TOOLBAR EDITOR */}
-      <div className="sticky top-0 bg-[#0B0D12] z-10 flex items-center gap-1 p-2 border-b border-[#222634] mb-4">
-        <button
-          onClick={() => editor.chain().focus().toggleBold().run()}
-          className={`p-2 rounded-lg transition-colors hover:bg-[#181C26] ${editor.isActive('bold') ? 'bg-[#181C26] text-purple-400' : 'text-gray-400'}`}
-          title="Bold (Ctrl+B)"
-        >
-          <Bold className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-          className={`p-2 rounded-lg transition-colors hover:bg-[#181C26] ${editor.isActive('italic') ? 'bg-[#181C26] text-purple-400' : 'text-gray-400'}`}
-          title="Italic (Ctrl+I)"
-        >
-          <Italic className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-          className={`p-2 rounded-lg transition-colors hover:bg-[#181C26] ${editor.isActive('strike') ? 'bg-[#181C26] text-purple-400' : 'text-gray-400'}`}
-          title="Strikethrough"
-        >
-          <Strikethrough className="w-4 h-4" />
-        </button>
+      <div className="sticky top-0 bg-[#0B0D12] z-10 flex items-center gap-1 p-2 border-b border-[#222634] mb-4 flex-wrap relative">
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()} className={btnCls(editor.isActive('bold'))} title="Bold (Alt+Shift+B)"><Bold className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()} className={btnCls(editor.isActive('italic'))} title="Italic (Alt+Shift+I)"><Italic className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleUnderline().run()} className={btnCls(editor.isActive('underline'))} title="Underline (Alt+Shift+U)"><UnderlineIcon className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleStrike().run()} className={btnCls(editor.isActive('strike'))} title="Strikethrough (Alt+Shift+S)"><Strikethrough className="w-4 h-4" /></button>
         <div className="w-px h-6 bg-[#222634] mx-1"></div>
-        <button
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-          className={`p-2 rounded-lg transition-colors hover:bg-[#181C26] ${editor.isActive('heading', { level: 2 }) ? 'bg-[#181C26] text-purple-400' : 'text-gray-400'}`}
-          title="Heading"
-        >
-          <Heading2 className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-          className={`p-2 rounded-lg transition-colors hover:bg-[#181C26] ${editor.isActive('bulletList') ? 'bg-[#181C26] text-purple-400' : 'text-gray-400'}`}
-          title="Bullet List"
-        >
-          <List className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          className={`p-2 rounded-lg transition-colors hover:bg-[#181C26] ${editor.isActive('orderedList') ? 'bg-[#181C26] text-purple-400' : 'text-gray-400'}`}
-          title="Numbered List"
-        >
-          <ListOrdered className="w-4 h-4" />
-        </button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={btnCls(editor.isActive('heading', { level: 1 }))} title="Heading 1 (Alt+Shift+1)"><Heading1 className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={btnCls(editor.isActive('heading', { level: 2 }))} title="Heading 2 (Alt+Shift+2)"><Heading2 className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={btnCls(editor.isActive('heading', { level: 3 }))} title="Heading 3 (Alt+Shift+3)"><Heading3 className="w-4 h-4" /></button>
         <div className="w-px h-6 bg-[#222634] mx-1"></div>
-        <button onClick={() => editor.chain().focus().undo().run()} className="p-2 rounded-lg text-gray-400 hover:bg-[#181C26]" title="Undo (Ctrl+Z)">
-          <Undo className="w-4 h-4" />
-        </button>
-        <button onClick={() => editor.chain().focus().redo().run()} className="p-2 rounded-lg text-gray-400 hover:bg-[#181C26]" title="Redo (Ctrl+Y)">
-          <Redo className="w-4 h-4" />
-        </button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleBulletList().run()} className={btnCls(editor.isActive('bulletList'))} title="Bullet List (Alt+Shift+L)"><List className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleOrderedList().run()} className={btnCls(editor.isActive('orderedList'))} title="Numbered List (Alt+Shift+O)"><ListOrdered className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()} className={btnCls(editor.isActive('taskList'))} title="Checklist (Alt+Shift+T)"><CheckSquare className="w-4 h-4" /></button>
+        <div className="w-px h-6 bg-[#222634] mx-1"></div>
+
+        <div className="relative">
+          <button onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((p) => (p === 'text' ? null : 'text'))} className={btnCls(palette === 'text')} title="Text Color (Alt+Shift+C)"><Palette className="w-4 h-4" /></button>
+          {palette === 'text' && (
+            <div onMouseDown={(e) => e.preventDefault()} className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1.5 w-44 shadow-2xl">
+              <button onClick={() => { editor.chain().focus().unsetColor().run(); setPalette(null); }} className="col-span-5 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">Default</button>
+              {COLORS.map((c) => (
+                <button key={c} onClick={() => { editor.chain().focus().setColor(c).run(); setPalette(null); }} className="w-6 h-6 rounded-md border border-white/10" style={{ backgroundColor: c }} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="relative">
+          <button onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((p) => (p === 'highlight' ? null : 'highlight'))} className={btnCls(editor.isActive('highlight'))} title="Highlight (Alt+Shift+H)"><Highlighter className="w-4 h-4" /></button>
+          {palette === 'highlight' && (
+            <div onMouseDown={(e) => e.preventDefault()} className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1.5 w-44 shadow-2xl">
+              <button onClick={() => { editor.chain().focus().unsetHighlight().run(); setPalette(null); }} className="col-span-5 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">No Highlight</button>
+              {COLORS.map((c) => (
+                <button key={c} onClick={() => { editor.chain().focus().toggleHighlight({ color: c }).run(); setPalette(null); }} className="w-6 h-6 rounded-md border border-white/10" style={{ backgroundColor: c }} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <button onMouseDown={(e) => e.preventDefault()} onClick={addImage} className={btnCls(false)} title="Insert Image (Alt+Shift+P)"><ImageIcon className="w-4 h-4" /></button>
+        <div className="w-px h-6 bg-[#222634] mx-1"></div>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()} className={btnCls(false)} title="Undo (Alt+Shift+Z)"><Undo className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()} className={btnCls(false)} title="Redo (Alt+Shift+Y)"><Redo className="w-4 h-4" /></button>
       </div>
 
-      {/* AREA KETIK */}
       <div className="flex-1 cursor-text" onClick={() => editor.chain().focus().run()}>
         <EditorContent editor={editor} />
       </div>
