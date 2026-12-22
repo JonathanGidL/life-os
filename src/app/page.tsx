@@ -13,7 +13,7 @@ import AddCategoryModal from '@/components/AddCategoryModal';
 import CategoryTableView from '@/components/CategoryTableView';
 import AppLayout from '@/components/layout/AppLayout';
 import EditCategoryModal from '@/components/EditCategoryModal';
-import { db, ensureDefaultCategories, type Category, type Item } from '@/lib/db';
+import { db, ensureDefaultCategories, ensureDefaultTaskLabels, type Category, type Item } from '@/lib/db';
 
 function hexToRgbDot(hex: string) {
   const m = hex.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [isSyncing, setIsSyncing] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'event' | 'task'>('event');
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -47,6 +48,13 @@ export default function Dashboard() {
 
   const items = useLiveQuery(() => db.items.toArray()) || [];
   const dbCategories = useLiveQuery(() => db.categories.toArray()) || [];
+  const dbTaskLabels = useLiveQuery(() => db.taskLabels.toArray()) || [];
+  const dbLabels = useLiveQuery(() => db.noteLabels.toArray()) || [];
+  const taskLabelColorMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const l of dbTaskLabels) m[l.name] = l.color;
+    return m;
+  }, [dbTaskLabels]);
 
   const categoryColorMap = useMemo(() => {
     const map: Record<string, string> = { GCAL: '#A78BFA' };
@@ -72,6 +80,7 @@ export default function Dashboard() {
 
     const initSync = async () => {
       await ensureDefaultCategories();
+      await ensureDefaultTaskLabels();
       setIsSyncing(true);
       await syncFromCloud();
       setIsSyncing(false);
@@ -172,49 +181,47 @@ export default function Dashboard() {
   return (
     <AppLayout>
       <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-10">
-        <div className="flex items-center gap-2 bg-[#121215] border border-[#27272A] p-1 rounded-xl overflow-x-auto custom-scrollbar w-full md:w-auto">
-          {/* All chip = Dashboard */}
+        <div className="flex items-center gap-1 bg-[#121215] border border-[#27272A] p-1 rounded-xl overflow-x-auto custom-scrollbar w-full md:w-auto max-w-full">
           <button
             onClick={() => setActiveCategory('All')}
-            className={`whitespace-nowrap px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${
+            className={`whitespace-nowrap px-3 py-1 rounded-lg text-[11px] font-medium transition-all flex items-center gap-1.5 shrink-0 ${
               activeCategory === 'All'
-                ? 'bg-blue-500/20 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.1)] border border-blue-500/30'
+                ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <LayoutDashboard className="w-4 h-4" />
-            All
+            <LayoutDashboard className="w-3.5 h-3.5" /> All
           </button>
 
-          {/* Category chips */}
           {dbCategories.map((c) => (
             <div key={c.id} className="relative group shrink-0">
               <button
                 onClick={() => setActiveCategory(c.name)}
-                className={`whitespace-nowrap pl-4 pr-7 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                className={`whitespace-nowrap pl-3 pr-6 py-1 rounded-lg text-[11px] font-medium transition-all flex items-center gap-1.5 ${
                   activeCategory === c.name
-                    ? 'bg-blue-500/20 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.1)] border border-blue-500/30'
+                    ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color }} />
+                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: c.color }} />
                 {c.name}
               </button>
               <button
                 onClick={() => setEditingCategory(c)}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-0.5 rounded text-zinc-400 hover:text-white transition-opacity"
+                className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-0.5 rounded text-zinc-400 hover:text-white transition-opacity"
                 title="Edit kategori"
               >
-                <Pencil className="w-3 h-3" />
+                <Pencil className="w-2.5 h-2.5" />
               </button>
             </div>
           ))}
 
           <button
             onClick={() => setIsCategoryModalOpen(true)}
-            className="p-1.5 ml-1 rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181C] transition-colors"
+            className="p-1 ml-0.5 rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181C] transition-colors shrink-0"
+            title="Tambah Kategori"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -432,8 +439,8 @@ export default function Dashboard() {
                   </span>
                 </div>
                 <button
-                  onClick={() => setIsModalOpen(true)}
-                                    className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all shadow-[0_0_15px_rgba(59,130,246,0.3)] w-full md:w-auto shrink-0"
+                  onClick={() => { setModalMode('event'); setIsModalOpen(true); }}
+                  className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all shadow-[0_0_15px_rgba(59,130,246,0.3)] w-full md:w-auto shrink-0"
                 >
                   <Plus className="w-4 h-4" /> Add Event
                 </button>
@@ -504,16 +511,16 @@ export default function Dashboard() {
                 </div>
               </div>
               <button
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => { setModalMode('task'); setIsModalOpen(true); }}
                 className="bg-transparent border border-[#27272A] hover:bg-[#18181C] text-zinc-300 text-sm font-medium px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all w-full md:w-auto shrink-0"
               >
-                <Plus className="w-4 h-4" /> Add task
+                <Plus className="w-4 h-4" /> Add Task
               </button>
             </div>
 
             {projects.length === 0 && standaloneTasks.length === 0 ? (
               <div className="py-8 text-center text-zinc-500 text-sm">
-                Belum ada todo/task. Tambahkan lewat tombol Add task.
+                Belum ada todo/task. Tambahkan lewat tombol Add Task.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -560,9 +567,26 @@ export default function Dashboard() {
                         </button>
                         <div className="flex-1 min-w-0">
                           <p className={`text-sm font-medium ${done ? 'line-through text-zinc-500' : 'text-zinc-200'}`}>{task.title}</p>
+                          {Array.isArray(task.metadata?.tags) && task.metadata.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {task.metadata.tags.map((t: string) => {
+                                const lbl = dbLabels.find((l) => l.name === t);
+                                return (
+                                  <span key={t} className="text-[9px] px-1.5 py-0.5 rounded border font-semibold"
+                                    style={{
+                                      color: lbl?.color || '#a1a1aa',
+                                      borderColor: (lbl?.color || '#3f3f46') + '80',
+                                      backgroundColor: (lbl?.color || '#3f3f46') + '20',
+                                    }}>
+                                    {t}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                           <div className="flex items-center gap-2 mt-2 flex-wrap">
                             <span className="flex items-center gap-1.5 text-[10px] text-zinc-400 bg-[#121215] border border-[#27272A] px-2 py-0.5 rounded-md">
-                              <span className="w-1.5 h-1.5 rounded-full" style={getCategoryDotStyle(task.category)} />
+                              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: taskLabelColorMap[task.category] || '#71717a' }} />
                               {task.category || 'GENERAL'}
                             </span>
                             {task.start_time && (
@@ -607,7 +631,7 @@ export default function Dashboard() {
         <CategoryTableView key={activeCategory} category={activeCategory} />
       )}
 
-      <AddEventModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      <AddEventModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} mode={modalMode} />
       <AddCategoryModal isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} />
       <EditCategoryModal
         open={!!editingCategory}

@@ -51,6 +51,14 @@ export async function syncFromCloud(forceReset = false) {
       await supabase.from('note_labels').upsert(payload, { onConflict: 'id' });
     }
 
+    const localTaskLabels = await db.taskLabels.toArray();
+    if (localTaskLabels.length > 0) {
+      const payload = localTaskLabels.map((l) => ({
+        id: l.id, name: l.name, color: l.color, created_at: l.created_at,
+      }));
+      await supabase.from('task_labels').upsert(payload, { onConflict: 'id' });
+    }
+
     // 4. Pull items
     const { data: cloudItems, error: itemsError } = await supabase.from('items').select('*');
     if (itemsError) throw itemsError;
@@ -96,6 +104,14 @@ export async function syncFromCloud(forceReset = false) {
     const { data: cloudLabels } = await supabase.from('note_labels').select('*');
     if (cloudLabels && cloudLabels.length > 0) {
       await db.noteLabels.bulkPut(cloudLabels.map((l) => ({
+        id: l.id, name: l.name, color: l.color || '#3B82F6',
+        created_at: l.created_at || new Date().toISOString(),
+      })));
+    }
+
+    const { data: cloudTaskLabels } = await supabase.from('task_labels').select('*');
+    if (cloudTaskLabels && cloudTaskLabels.length > 0) {
+      await db.taskLabels.bulkPut(cloudTaskLabels.map((l) => ({
         id: l.id, name: l.name, color: l.color || '#3B82F6',
         created_at: l.created_at || new Date().toISOString(),
       })));
@@ -161,6 +177,19 @@ export function subscribeRealtimeSync() {
           });
         } else if (payload.eventType === 'DELETE') {
           await db.noteLabels.delete((payload.old as any).id);
+        }
+      } catch {}
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'task_labels' }, async (payload) => {
+      try {
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const l = payload.new as any;
+          await db.taskLabels.put({
+            id: l.id, name: l.name, color: l.color || '#3B82F6',
+            created_at: l.created_at || new Date().toISOString(),
+          });
+        } else if (payload.eventType === 'DELETE') {
+          await db.taskLabels.delete((payload.old as any).id);
         }
       } catch {}
     })

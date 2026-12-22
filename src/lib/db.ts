@@ -58,6 +58,13 @@ export interface Field {
   created_at: string;
 }
 
+export interface TaskLabel {
+  id: string;
+  name: string;
+  color: string;
+  created_at: string;
+}
+
 export interface NoteLabel {
   id: string;
   name: string;
@@ -78,6 +85,7 @@ export class LifeOSDatabase extends Dexie {
   categories!: Table<Category, string>;
   fields!: Table<Field, string>;
   noteLabels!: Table<NoteLabel, string>;
+  taskLabels!: Table<TaskLabel, string>;
 
   constructor() {
     super('LifeOSDatabase');
@@ -110,6 +118,14 @@ export class LifeOSDatabase extends Dexie {
           await tx.table('items').update(it.id, { category: '__note' });
         }
       }
+    });
+
+    this.version(4).stores({
+      items: 'id, type, category, status, start_time, notion_id, gcal_event_id',
+      categories: 'id, name',
+      fields: 'id, categoryName',
+      noteLabels: 'id, name',
+      taskLabels: 'id, name',
     });
 
     this.on('populate', () => {
@@ -149,6 +165,14 @@ db.version(3).stores({
   }
 });
 
+db.version(4).stores({
+  items: 'id, type, category, status, start_time, notion_id, gcal_event_id',
+  categories: 'id, name',
+  fields: 'id, categoryName',
+  noteLabels: 'id, name',
+  taskLabels: 'id, name',
+});
+
 db.on('populate', () => {
   db.categories.bulkAdd(DEFAULT_CATEGORIES);
 });
@@ -177,4 +201,15 @@ export async function ensureDefaultCategories() {
       if (!exists) await db.categories.add(cat);
     }
   });
+}
+
+export async function ensureDefaultTaskLabels() {
+  const count = await db.taskLabels.count();
+  if (count > 0) return;
+  await db.taskLabels.bulkAdd([
+    { id: 'tl-general', name: 'General', color: '#71717A', created_at: new Date().toISOString() },
+    { id: 'tl-personal', name: 'Personal', color: '#3B82F6', created_at: new Date().toISOString() },
+    { id: 'tl-study', name: 'Study', color: '#10B981', created_at: new Date().toISOString() },
+    { id: 'tl-urgent', name: 'Urgent', color: '#F43F5E', created_at: new Date().toISOString() },
+  ]);
 }
