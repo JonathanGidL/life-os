@@ -58,6 +58,8 @@ export default function SettingsPage() {
   const [notionMsg, setNotionMsg] = useState('');
   const [notionSummary, setNotionSummary] = useState<any>(null);
   const [lastNotionSync, setLastNotionSync] = useState<string | null>(null);
+  const [workspaceName, setWorkspaceName] = useState('Personal Workspace');
+  const [tzOffset, setTzOffset] = useState<string>('+07:00');
 
   const checkStatus = useCallback(async () => {
     try {
@@ -78,6 +80,8 @@ export default function SettingsPage() {
       if (custom) setCustomColor(custom);
     }
     setLastNotionSync(localStorage.getItem('orbit-last-notion-sync'));
+    setWorkspaceName(localStorage.getItem('orbit-workspace-name') || 'Personal Workspace');
+    setTzOffset(localStorage.getItem('orbit-tz-offset') || '+07:00');
     checkStatus();
   }, [checkStatus]);
 
@@ -231,15 +235,20 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-sm font-medium text-zinc-300 mb-2">Nama Workspace</label>
-                <input type="text" defaultValue="Personal Workspace" className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+                <input type="text" value={workspaceName}
+                  onChange={(e) => { setWorkspaceName(e.target.value); localStorage.setItem('orbit-workspace-name', e.target.value); }}
+                  className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Zona Waktu</label>
-                <select className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
-                  <option value="Asia/Jakarta">WIB (UTC+7)</option>
-                  <option value="Asia/Makassar">WITA (UTC+8)</option>
-                  <option value="Asia/Jayapura">WIT (UTC+9)</option>
-                </select>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Zona Waktu (UTC offset)</label>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-zinc-400 font-mono">UTC</span>
+                  <input type="text" value={tzOffset}
+                    onChange={(e) => { setTzOffset(e.target.value); localStorage.setItem('orbit-tz-offset', e.target.value); }}
+                    placeholder="+07:00"
+                    className="w-24 bg-[#18181C] border border-[#27272A] rounded-xl px-3 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500" />
+                </div>
+                <p className="text-[10px] text-zinc-500 mt-1">Format: +HH:MM atau -HH:MM (contoh +07:00 untuk WIB)</p>
               </div>
             </div>
           </section>

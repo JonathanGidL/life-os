@@ -1322,6 +1322,7 @@ export default function CategoryTableView({ category }: { category: string }) {
         title={optionsEditor?.isStatus ? 'Atur Label Status' : `Edit Opsi: ${optionsEditor?.field?.name || ''}`}
         options={optionsEditor?.isStatus ? statusOptions : (optionsEditor?.field?.options || [])}
         colorMap={optionsEditor?.isStatus ? statusColors : (optionsEditor?.field?.optionColors || {})}
+        groups={optionsEditor?.isStatus ? statusGroups : undefined}
         onSave={async (opts, colors) => {
           if (optionsEditor?.isStatus) {
             await saveStatusConfig(opts, colors);

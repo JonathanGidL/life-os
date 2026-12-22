@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { GripVertical, Info, Trash2, Check } from 'lucide-react';
 import { NOTION_COLORS } from '@/lib/field-utils';
+import React from 'react';
 
 export type OptionItem = { name: string; color?: string };
 
@@ -25,9 +26,11 @@ function Pill({ name, color }: { name: string; color?: string }) {
 export default function FieldOptionsEditor({
   value,
   onChange,
+  groups,
 }: {
   value: OptionItem[];
   onChange: (next: OptionItem[]) => void;
+  groups?: { todo?: string[]; inProgress?: string[]; complete?: string[] };
 }) {
   const [draft, setDraft] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -116,120 +119,137 @@ export default function FieldOptionsEditor({
       {value.length > 0 && (
         <div className="border border-[#27272A] rounded-lg bg-[#18181C] overflow-hidden">
           {value.map((opt, idx) => {
+            const groupOf = (name: string): string | null => {
+              if (!groups) return null;
+              if ((groups.todo || []).includes(name)) return 'To-do';
+              if ((groups.inProgress || []).includes(name)) return 'In progress';
+              if ((groups.complete || []).includes(name)) return 'Complete';
+              return null;
+            };
+            const curGroup = groupOf(opt.name);
+            const prevGroup = idx > 0 ? groupOf(value[idx - 1].name) : null;
+            const showHeader = curGroup && curGroup !== prevGroup;
             const isEditing = editingIdx === idx;
             return (
-              <div
-                key={`${opt.name}-${idx}`}
-                className="border-b border-[#27272A] last:border-b-0"
-              >
-                <div
-                  draggable
-                  onDragStart={() => onDragStart(idx)}
-                  onDragOver={(e) => onDragOver(e, idx)}
-                  onDrop={() => onDrop(idx)}
-                  onDragEnd={() => {
-                    setDragIdx(null);
-                    setOverIdx(null);
-                  }}
-                  className={`flex items-center gap-2 px-2 py-1.5 transition-colors ${
-                    overIdx === idx && dragIdx !== null && dragIdx !== idx
-                      ? 'bg-blue-500/10 border-t-2 border-blue-500'
-                      : 'hover:bg-[#222633]'
-                  } ${dragIdx === idx ? 'opacity-40' : ''}`}
-                >
-                  <span
-                    className="cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-400 p-0.5"
-                    title="Drag untuk urutkan"
-                  >
-                    <GripVertical className="w-3.5 h-3.5" />
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => openEditor(idx)}
-                    className="flex-1 text-left"
-                  >
-                    <Pill name={opt.name} color={opt.color} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openEditor(idx)}
-                    className="text-zinc-500 hover:text-zinc-300 p-1"
-                    title="Edit"
-                  >
-                    <Info className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {isEditing && (
-                  <div className="px-3 py-3 bg-[#0f0f12] border-t border-[#27272A]">
-                    <input
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          saveEdit(idx);
-                        }
-                        if (e.key === 'Escape') setEditingIdx(null);
-                      }}
-                      className="w-full bg-[#18181C] border border-blue-500 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none mb-2"
-                      autoFocus
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => deleteOption(idx)}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors mb-2"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Delete
-                    </button>
-
-                    <div className="border-t border-[#27272A] pt-2">
-                      <p className="text-[10px] font-bold text-zinc-500 mb-2 font-mono">
-                        COLOURS
-                      </p>
-                      <div className="space-y-0.5 max-h-[180px] overflow-y-auto custom-scrollbar">
-                        {NOTION_COLORS.map((c) => {
-                          const isActive = opt.color === c.hex;
-                          return (
-                            <button
-                              key={c.key}
-                              type="button"
-                              onClick={() => updateOption(idx, { color: c.hex })}
-                              className="w-full flex items-center gap-2 px-2 py-1 rounded hover:bg-[#222633] transition-colors text-left"
-                            >
-                              <span
-                                className="w-4 h-4 rounded-sm border shrink-0"
-                                style={{
-                                  backgroundColor: c.hex,
-                                  borderColor: c.hex,
-                                }}
-                              />
-                              <span className="text-xs text-zinc-300 flex-1">
-                                {c.name}
-                              </span>
-                              {isActive && (
-                                <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => saveEdit(idx)}
-                      className="w-full mt-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium py-1.5 rounded-lg transition-colors"
-                    >
-                      Simpan
-                    </button>
+              <React.Fragment key={`${opt.name}-${idx}`}>
+                {showHeader && (
+                  <div className="px-3 py-1 text-[9px] font-mono text-zinc-500 uppercase tracking-wider border-t border-[#27272A] first:border-t-0">
+                    {curGroup}
                   </div>
                 )}
-              </div>
+
+                <div
+                  className="border-b border-[#27272A] last:border-b-0"
+                >
+                  <div
+                    draggable
+                    onDragStart={() => onDragStart(idx)}
+                    onDragOver={(e) => onDragOver(e, idx)}
+                    onDrop={() => onDrop(idx)}
+                    onDragEnd={() => {
+                      setDragIdx(null);
+                      setOverIdx(null);
+                    }}
+                    className={`flex items-center gap-2 px-2 py-1.5 transition-colors ${
+                      overIdx === idx && dragIdx !== null && dragIdx !== idx
+                        ? 'bg-blue-500/10 border-t-2 border-blue-500'
+                        : 'hover:bg-[#222633]'
+                    } ${dragIdx === idx ? 'opacity-40' : ''}`}
+                  >
+                    <span
+                      className="cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-400 p-0.5"
+                      title="Drag untuk urutkan"
+                    >
+                      <GripVertical className="w-3.5 h-3.5" />
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditor(idx)}
+                      className="flex-1 text-left"
+                    >
+                      <Pill name={opt.name} color={opt.color} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditor(idx)}
+                      className="text-zinc-500 hover:text-zinc-300 p-1"
+                      title="Edit"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {isEditing && (
+                    <div className="px-3 py-3 bg-[#0f0f12] border-t border-[#27272A]">
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            saveEdit(idx);
+                          }
+                          if (e.key === 'Escape') setEditingIdx(null);
+                        }}
+                        className="w-full bg-[#18181C] border border-blue-500 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none mb-2"
+                        autoFocus
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => deleteOption(idx)}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors mb-2"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+
+                      <div className="border-t border-[#27272A] pt-2">
+                        <p className="text-[10px] font-bold text-zinc-500 mb-2 font-mono">
+                          COLOURS
+                        </p>
+                        <div className="space-y-0.5 max-h-[180px] overflow-y-auto custom-scrollbar">
+                          {NOTION_COLORS.map((c) => {
+                            const isActive = opt.color === c.hex;
+                            return (
+                              <button
+                                key={c.key}
+                                type="button"
+                                onClick={() => updateOption(idx, { color: c.hex })}
+                                className="w-full flex items-center gap-2 px-2 py-1 rounded hover:bg-[#222633] transition-colors text-left"
+                              >
+                                <span
+                                  className="w-4 h-4 rounded-sm border shrink-0"
+                                  style={{
+                                    backgroundColor: c.hex,
+                                    borderColor: c.hex,
+                                  }}
+                                />
+                                <span className="text-xs text-zinc-300 flex-1">
+                                  {c.name}
+                                </span>
+                                {isActive && (
+                                  <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => saveEdit(idx)}
+                        className="w-full mt-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium py-1.5 rounded-lg transition-colors"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </React.Fragment>
             );
           })}
         </div>

@@ -8,6 +8,13 @@ import { usePathname } from 'next/navigation';
 export default function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState('Personal Workspace');
+  const [tzOffset, setTzOffset] = useState('+07:00');
+
+  useEffect(() => {
+    setWorkspaceName(localStorage.getItem('orbit-workspace-name') || 'Personal Workspace');
+    setTzOffset(localStorage.getItem('orbit-tz-offset') || '+07:00');
+  }, []);
 
   useEffect(() => { setCollapsed(localStorage.getItem('orbit-sidebar-collapsed') === '1'); }, []);
 
@@ -59,9 +66,11 @@ export default function Sidebar() {
       {!collapsed && (
         <div className="p-4 border-t border-[#27272A]">
           <div className="px-3 py-4 rounded-xl border border-[#27272A] bg-[#18181C]">
-            <p className="text-[10px] font-bold text-zinc-500 tracking-wider mb-2 font-mono">PERSONAL WORKSPACE</p>
+            <p className="text-[10px] font-bold text-zinc-500 tracking-wider mb-2 font-mono">{workspaceName.toUpperCase()}</p>
             <div className="flex items-center gap-2 mb-3">
-              <span className="text-xs font-mono bg-[#121215] px-2 py-1 rounded-md border border-[#27272A] text-zinc-300">WIB (UTC+7)</span>
+              <span className="text-xs font-mono bg-[#121215] px-2 py-1 rounded-md border border-[#27272A] text-zinc-300">
+                UTC{tzOffset}
+              </span>
             </div>
             <p className="text-xs text-zinc-500 italic flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center text-[10px] text-white font-bold not-italic">N</span>
