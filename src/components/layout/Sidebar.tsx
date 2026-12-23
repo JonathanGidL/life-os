@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, Calendar, KanbanSquare, FileText, Settings, Rocket, ChevronLeft, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Calendar, KanbanSquare, FileText, Settings, Rocket, ChevronLeft, ChevronRight, CheckSquare } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -24,6 +24,7 @@ export default function Sidebar() {
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
     { name: 'Calendar', href: '/calendar', icon: Calendar },
     { name: 'Kanban Board', href: '/board', icon: KanbanSquare },
+    { name: 'Tasks', href: '/tasks', icon: CheckSquare },
     { name: 'Notes', href: '/notes', icon: FileText },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];

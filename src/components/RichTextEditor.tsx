@@ -13,10 +13,16 @@ import {
   Highlighter, Palette,
 } from 'lucide-react';
 
-const COLORS = [
+const TEXT_COLORS = [
   '#f4f4f5', '#f87171', '#fb923c', '#fbbf24', '#4ade80',
   '#60a5fa', '#c084fc', '#f472b6', '#94a3b8', '#ef4444',
   '#22c55e', '#3b82f6', '#a855f7', '#eab308', '#14b8a6',
+];
+
+// warna highlight lebih gelap/saturated → teks putih tetap kebaca
+const HIGHLIGHT_COLORS = [
+  '#dc2626', '#ea580c', '#ca8a04', '#16a34a',
+  '#0891b2', '#2563eb', '#7c3aed', '#db2777',
 ];
 
 export default function RichTextEditor({ content, onChange }: { content: string; onChange: (html: string) => void }) {
@@ -102,10 +108,16 @@ export default function RichTextEditor({ content, onChange }: { content: string;
         <div className="relative">
           <button onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((p) => (p === 'text' ? null : 'text'))} className={btnCls(palette === 'text')} title="Text Color (Alt+Shift+C)"><Palette className="w-4 h-4" /></button>
           {palette === 'text' && (
-            <div onMouseDown={(e) => e.preventDefault()} className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1.5 w-44 shadow-2xl">
-              <button onClick={() => { editor.chain().focus().unsetColor().run(); setPalette(null); }} className="col-span-5 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">Default</button>
-              {COLORS.map((c) => (
-                <button key={c} onClick={() => { editor.chain().focus().setColor(c).run(); setPalette(null); }} className="w-6 h-6 rounded-md border border-white/10" style={{ backgroundColor: c }} />
+            <div className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1.5 w-44 shadow-2xl">
+              <button type="button" onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { editor.chain().focus().unsetColor().run(); setPalette(null); }}
+                className="col-span-5 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">
+                Default
+              </button>
+              {TEXT_COLORS.map((c) => (
+                <button key={c} type="button" onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { editor.chain().focus().setColor(c).run(); setPalette(null); }}
+                  className="w-6 h-6 rounded-md border border-white/10" style={{ backgroundColor: c }} />
               ))}
             </div>
           )}
@@ -114,10 +126,20 @@ export default function RichTextEditor({ content, onChange }: { content: string;
         <div className="relative">
           <button onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((p) => (p === 'highlight' ? null : 'highlight'))} className={btnCls(editor.isActive('highlight'))} title="Highlight (Alt+Shift+H)"><Highlighter className="w-4 h-4" /></button>
           {palette === 'highlight' && (
-            <div onMouseDown={(e) => e.preventDefault()} className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1.5 w-44 shadow-2xl">
-              <button onClick={() => { editor.chain().focus().unsetHighlight().run(); setPalette(null); }} className="col-span-5 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">No Highlight</button>
-              {COLORS.map((c) => (
-                <button key={c} onClick={() => { editor.chain().focus().toggleHighlight({ color: c }).run(); setPalette(null); }} className="w-6 h-6 rounded-md border border-white/10" style={{ backgroundColor: c }} />
+            <div className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-4 gap-1.5 w-40 shadow-2xl">
+              <button type="button" onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { editor.chain().focus().unsetHighlight().run(); setPalette(null); }}
+                className="col-span-4 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">
+                No Highlight
+              </button>
+              {HIGHLIGHT_COLORS.map((c) => (
+                <button key={c} type="button" onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    // 🔥 FIX: pakai setHighlight (bukan toggle) supaya bisa GANTI warna walau sudah dihighlight
+                    editor.chain().focus().unsetHighlight().setHighlight({ color: c }).run();
+                    setPalette(null);
+                  }}
+                  className="w-7 h-7 rounded-md border border-white/10" style={{ backgroundColor: c }} />
               ))}
             </div>
           )}

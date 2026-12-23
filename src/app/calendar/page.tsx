@@ -83,6 +83,8 @@ export default function CalendarPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Item | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
 
   const [mounted, setMounted] = useState(false);
@@ -783,6 +785,12 @@ export default function CalendarPage() {
       </div>
 
       <AddEventModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      <AddEventModal
+        isOpen={isEditModalOpen}
+        onClose={() => { setIsEditModalOpen(false); setEditingItem(null); }}
+        mode={editingItem?.type === 'task' ? 'task' : 'event'}
+        editItem={editingItem}
+      />
 
       {/* ================= DETAIL MODAL / BOTTOM SHEET ================= */}
       <div
@@ -851,6 +859,11 @@ export default function CalendarPage() {
             )}
 
             <div className="flex items-center justify-between mt-4 pt-4 border-t border-[#27272A]">
+              <button
+                onClick={() => { setEditingItem(selectedEvent); setIsEditModalOpen(true); setIsDetailOpen(false); }}
+                className="flex items-center gap-1.5 text-xs text-blue-300 hover:text-blue-200 bg-blue-500/10 border border-blue-500/30 px-3 py-1.5 rounded-lg transition-colors">
+                ✏️ Edit
+              </button>
               <span className="text-[10px] font-mono text-zinc-500">
                 Status: {selectedEvent.status || 'Not Started'}
               </span>

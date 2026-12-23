@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [isSyncing, setIsSyncing] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [modalMode, setModalMode] = useState<'event' | 'task'>('event');
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -160,6 +161,35 @@ export default function Dashboard() {
     );
   }, [items, selectedMiniDate]);
 
+  const upcomingReminders = useMemo(() => {
+    if (!mounted || !currentDate) return [];
+    const today = new Date(currentDate);
+    today.setHours(0, 0, 0, 0);
+    const in3 = new Date(today);
+    in3.setDate(in3.getDate() + 3);
+    in3.setHours(0, 0, 0, 0);
+
+    const getTargetDate = (i: Item): Date | null => {
+      if (i.metadata?.reminder) {
+        const d = new Date(i.metadata.reminder);
+        if (!isNaN(d.getTime())) return d;
+      }
+      if (i.start_time) {
+        const d = new Date(i.start_time);
+        if (!isNaN(d.getTime())) return d;
+      }
+      return null;
+    };
+
+    return items
+      .filter((i) => {
+        if (i.deleted_at) return false;
+        const d = getTargetDate(i);
+        return !!d && d >= today && d < in3;
+      })
+      .sort((a, b) => (getTargetDate(a)?.getTime() || 0) - (getTargetDate(b)?.getTime() || 0));
+  }, [items, mounted, currentDate]);
+
   const openSearch = () => window.dispatchEvent(new CustomEvent('orbit:open-search'));
 
   const handleEditCategory = async (newName: string, newColor: string) => {
@@ -268,6 +298,44 @@ export default function Dashboard() {
           </span>
         </div>
       </div>
+
+      {activeCategory === 'All' && upcomingReminders.length > 0 && (
+        <div className="bg-[#121215] border border-amber-500/30 rounded-2xl p-5 md:p-6 shadow-lg mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-amber-400">🔔</span>
+            <h2 className="text-base md:text-lg font-bold text-white">Reminders (3 hari ke depan)</h2>
+            <span className="bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] px-2 py-0.5 rounded font-mono">{upcomingReminders.length}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {upcomingReminders.map((r) => {
+              const target = new Date(r.metadata?.reminder || r.start_time);
+              const isTask = r.type === 'task';
+              const isNote = r.type === 'note';
+              const kindLabel = isTask ? 'TASK' : isNote ? 'NOTE' : 'EVENT';
+              const hasReminder = !!r.metadata?.reminder;
+              return (
+                <div key={r.id}
+                  onClick={() => {
+                    if (isTask) { setEditingItem(r); setModalMode('task'); setIsModalOpen(true); }
+                    else if (!isNote) { setEditingItem(r); setModalMode('event'); setIsModalOpen(true); }
+                    else window.location.href = '/notes';
+                  }}
+                  className="cursor-pointer flex items-center gap-3 p-3 rounded-xl bg-[#18181C] border border-[#27272A] hover:border-amber-500/40 transition-colors">
+                  <div className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                    {hasReminder ? '🔔 ' : ''}{kindLabel}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-zinc-200 truncate">{r.title || 'Untitled'}</p>
+                    <p className="text-[10px] text-zinc-500 font-mono">
+                      {target.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} • {target.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {activeCategory === 'All' ? (
         <>
@@ -406,13 +474,13 @@ export default function Dashboard() {
                         return (
                           <div
                             key={ev.id}
-                            className="flex items-center gap-2 px-2 py-1 rounded-md bg-[#18181C] border border-[#27272A]/60 hover:border-zinc-600 transition-colors"
+                            onClick={() => { setEditingItem(ev); setModalMode('event'); setIsModalOpen(true); }}
+                            className="flex items-center gap-2 px-2 py-1 rounded-md bg-[#18181C] border border-[#27272A]/60 hover:border-zinc-600 transition-colors cursor-pointer"
                             title={`${ev.title} • ${timeStr}`}
                           >
                             <span
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${getCategoryDotStyle(
-                                ev.category
-                              )}`}
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={getCategoryDotStyle(ev.category)}
                             />
                             <span className="flex-1 text-[11px] text-zinc-300 truncate">
                               {ev.title || 'Untitled'}
@@ -465,14 +533,18 @@ export default function Dashboard() {
                     return (
                       <div
                         key={ev.id}
+                        onClick={() => { setEditingItem(ev); setModalMode('event'); setIsModalOpen(true); }}
                         className="bg-[#18181C] border border-[#27272A] rounded-xl p-3.5 flex items-center gap-3 md:gap-4 hover:border-zinc-600 transition-all cursor-pointer group"
                       >
-                        <div className="flex flex-col items-center justify-center w-10 h-10 md:w-12 md:h-12 bg-[#121215] rounded-lg border border-[#27272A] group-hover:border-blue-500/50 transition-colors shrink-0">
-                          <span className="text-sm font-bold text-white font-mono leading-none">
+                        <div className="flex flex-col items-center justify-center w-11 h-12 md:w-14 md:h-14 bg-[#121215] rounded-lg border border-[#27272A] group-hover:border-blue-500/50 transition-colors shrink-0">
+                          <span className="text-[9px] text-zinc-500 font-bold uppercase leading-none">
+                            {d.toLocaleDateString('en-US', { month: 'short' })}
+                          </span>
+                          <span className="text-base font-bold text-white font-mono leading-none mt-0.5">
                             {d.getDate()}
                           </span>
-                          <span className="text-[10px] text-zinc-500 font-bold">
-                            {d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}
+                          <span className="text-[8px] text-zinc-500 font-bold uppercase leading-none mt-0.5">
+                            {d.toLocaleDateString('en-US', { weekday: 'short' })}
                           </span>
                         </div>
                         <div className="flex-1 min-w-0">
@@ -540,7 +612,7 @@ export default function Dashboard() {
                           {kids.map((k) => {
                             const kd = k.status?.toLowerCase().includes('done') || k.status?.toLowerCase().includes('selesai');
                             return (
-                              <div key={k.id} className="flex items-center gap-2 py-0.5">
+                              <div key={k.id} onClick={() => { setEditingItem(k); setModalMode('task'); setIsModalOpen(true); }} className="flex items-center gap-2 py-0.5 cursor-pointer hover:text-white">
                                 {kd ? <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Square className="w-3.5 h-3.5 text-zinc-500 shrink-0" />}
                                 <span className={`text-xs ${kd ? 'line-through text-zinc-500' : 'text-zinc-300'}`}>{k.title}</span>
                                 {k.metadata?.due_time && <span className="text-[9px] font-mono text-rose-300">due {k.metadata.due_time}</span>}
@@ -560,7 +632,11 @@ export default function Dashboard() {
                   const dueTimeM = task.metadata?.due_time;
                   const todoTimeM = task.metadata?.todo_time;
                   return (
-                    <div key={task.id} className="p-3 rounded-xl bg-[#18181C] border border-dashed border-[#3A4150] hover:border-zinc-500 transition-colors flex flex-col gap-2">
+                    <div
+                      key={task.id}
+                      onClick={() => { setEditingItem(task); setModalMode('task'); setIsModalOpen(true); }}
+                      className="cursor-pointer p-3 rounded-xl bg-[#18181C] border border-dashed border-[#3A4150] hover:border-zinc-500 transition-colors flex flex-col gap-2"
+                    >
                       <div className="flex items-start gap-3">
                         <button className="mt-0.5 shrink-0">
                           {done ? <CheckSquare className="w-4 h-4 text-emerald-400" /> : <Square className="w-4 h-4 text-zinc-500" />}
@@ -631,7 +707,12 @@ export default function Dashboard() {
         <CategoryTableView key={activeCategory} category={activeCategory} />
       )}
 
-      <AddEventModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} mode={modalMode} />
+      <AddEventModal
+        isOpen={isModalOpen}
+        onClose={() => { setIsModalOpen(false); setEditingItem(null); }}
+        mode={modalMode}
+        editItem={editingItem}
+      />
       <AddCategoryModal isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} />
       <EditCategoryModal
         open={!!editingCategory}
