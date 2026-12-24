@@ -71,6 +71,7 @@ export async function syncFromCloud(forceReset = false) {
           const dup = {
             ...local,
             id: dupId,
+            notion_id: null,
             title: `${local.title} (conflict copy)`,
             metadata: {
               ...(local.metadata || {}),
@@ -92,6 +93,7 @@ export async function syncFromCloud(forceReset = false) {
           await db.items.update(local.id, { sync_status: undefined } as any);
         } else {
           const { sync_status, ...rest } = local;
+          if (rest.metadata?._conflict) rest.notion_id = null;   // 🔥 sanitize copy lama
           toUpsert.push(rest);
         }
       }
