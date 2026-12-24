@@ -7,8 +7,8 @@ import { syncFromCloud } from '@/lib/sync';
 import { RefreshCw, Wifi, WifiOff, AlertTriangle } from 'lucide-react';
 
 export default function SyncStatusIndicator({ compact = false }: { compact?: boolean }) {
-  const pending = useLiveQuery(() => db.items.filter((i) => i.sync_status === 'pending').count()) || 0;
-  const conflicts = useLiveQuery(() => db.items.filter((i) => !!i.metadata?._conflict).count()) || 0;
+  const pending = useLiveQuery(() => db.items.filter((i) => !i.deleted_at && i.sync_status === 'pending').count()) || 0;
+  const conflicts = useLiveQuery(() => db.items.filter((i) => !i.deleted_at && !!i.metadata?._conflict).count()) || 0;
   const [online, setOnline] = useState(true);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
