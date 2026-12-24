@@ -363,7 +363,7 @@ export default function NotesPage() {
                   <input type="datetime-local"
                     value={selectedNote?.metadata?.reminder || ''}
                     onChange={(e) => updateNoteMeta({ reminder: e.target.value || undefined })}
-                    className="bg-[#18181C] border border-[#27272A] rounded-lg px-1.5 py-1 text-[10px] text-zinc-300 [color-scheme:dark] focus:outline-none focus:border-blue-500 w-[125px] md:w-[150px]"
+                    className="bg-[#18181C] border border-[#27272A] rounded-lg px-2 py-1 text-[10px] text-zinc-300 [color-scheme:dark] focus:outline-none focus:border-blue-500 w-[168px] md:w-[190px] shrink-0"
                     title="Reminder" />
 
                   <div className="relative shrink-0">
@@ -423,6 +423,21 @@ export default function NotesPage() {
                     })}
                   </div>
                 )}
+
+                {/* Row 4: meta timestamps */}
+                <div className="flex items-center gap-2 px-3 md:px-6 pb-2 text-[10px] text-zinc-500 font-mono flex-wrap">
+                  <span>
+                    Created {selectedNote?.created_at
+                      ? new Date(selectedNote.created_at).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                      : '—'}
+                  </span>
+                  <span className="text-zinc-700">•</span>
+                  <span>
+                    Edited {selectedNote?.updated_at
+                      ? new Date(selectedNote.updated_at).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                      : '—'}
+                  </span>
+                </div>
               </header>
 
               <div

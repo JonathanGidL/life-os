@@ -54,7 +54,11 @@ export default function PopoverSelect({
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    const onScroll = () => setOpen(false);
+    const onScroll = (e: Event) => {
+      const t = e.target as Node | null;
+      if (t && popRef.current?.contains(t)) return;
+      setOpen(false);
+    };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);

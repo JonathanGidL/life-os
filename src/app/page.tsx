@@ -21,14 +21,6 @@ function hexToRgbDot(hex: string) {
   return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
 }
 
-const getStatusStyle = (status: string) => {
-  const s = status?.toLowerCase() || '';
-  if (s.includes('done') || s.includes('selesai')) return 'bg-emerald-500/15 text-emerald-400';
-  if (s.includes('progress')) return 'bg-amber-500/15 text-amber-400';
-  if (s.includes('cancel')) return 'bg-rose-500/15 text-rose-400';
-  return 'bg-blue-500/15 text-blue-400';
-};
-
 const isSameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&
@@ -50,6 +42,28 @@ export default function Dashboard() {
   const items = useLiveQuery(() => db.items.toArray()) || [];
   const dbCategories = useLiveQuery(() => db.categories.toArray()) || [];
   const dbTaskLabels = useLiveQuery(() => db.taskLabels.toArray()) || [];
+  const dbStatusFields = useLiveQuery(() => db.fields.filter((f) => f.name === '__status_options').toArray()) || [];
+  const statusColorLookup = useMemo(() => {
+    const map: Record<string, Record<string, string>> = {};
+    for (const f of dbStatusFields) {
+      map[(f.categoryName || '').toUpperCase()] = f.optionColors || {};
+    }
+    return map;
+  }, [dbStatusFields]);
+
+  const getStatusPillStyle = (status: string, category?: string): React.CSSProperties => {
+    const c = statusColorLookup[(category || '').toUpperCase()]?.[status] || statusColorLookup['GCAL']?.[status];
+    if (!c) return { backgroundColor: 'rgba(59,130,246,0.15)', color: '#60a5fa', borderColor: 'rgba(59,130,246,0.3)' };
+    const m = c.replace('#', '').match(/^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+    if (!m) return {};
+    const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+    return {
+      backgroundColor: `rgba(${r},${g},${b},0.18)`,
+      borderColor: `rgba(${r},${g},${b},0.4)`,
+      color: c,
+    };
+  };
+
   const dbLabels = useLiveQuery(() => db.noteLabels.toArray()) || [];
   const taskLabelColorMap = useMemo(() => {
     const m: Record<string, string> = {};
@@ -267,8 +281,8 @@ export default function Dashboard() {
             {isSyncing && <RefreshCw className="w-3 h-3 animate-spin text-blue-400" />}
           </p>
         </div>
-        <div className="flex items-center gap-2 text-zinc-400 font-mono text-sm bg-[#121215] border border-[#27272A] px-3 py-1.5 rounded-lg shadow-sm">
-          <CalendarIcon className="w-4 h-4" />
+        <div className="flex items-center gap-1.5 text-zinc-400 font-mono text-[10px] bg-[#121215] border border-[#27272A] px-2 py-1 rounded-lg">
+          <CalendarIcon className="w-3 h-3" />
           <span suppressHydrationWarning>
             {mounted && currentDate
               ? currentDate
@@ -544,9 +558,8 @@ export default function Dashboard() {
                           </div>
                         </div>
                         <div
-                          className={`px-1.5 py-0.5 md:px-3 md:py-1 rounded-full text-[9px] md:text-[10px] font-medium whitespace-nowrap shrink-0 ${getStatusStyle(
-                            ev.status
-                          )}`}
+                          className="px-1.5 py-0.5 md:px-3 md:py-1 rounded-full text-[9px] md:text-[10px] font-medium whitespace-nowrap shrink-0 border"
+                          style={getStatusPillStyle(ev.status || 'Upcoming', ev.category)}
                         >
                           {ev.status || 'Upcoming'}
                         </div>

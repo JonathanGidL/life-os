@@ -7,10 +7,11 @@ import { TextStyle, Color } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
 import Image from '@tiptap/extension-image';
 import { TaskList, TaskItem } from '@tiptap/extension-list';
+import Link from '@tiptap/extension-link';
 import {
   Bold, Italic, Strikethrough, Underline as UnderlineIcon, List, ListOrdered,
   Heading1, Heading2, Heading3, Undo, Redo, Image as ImageIcon, CheckSquare,
-  Highlighter, Palette,
+  Highlighter, Palette, Link as LinkIcon,
 } from 'lucide-react';
 
 const TEXT_COLORS = [
@@ -30,7 +31,8 @@ export default function RichTextEditor({ content, onChange }: { content: string;
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
+      StarterKit.configure({ link: false } as any),
+      Link.configure({ openOnClick: false, autolink: true, linkOnPaste: true }),
       TextStyle,
       Color,
       Highlight.configure({ multicolor: true }),
@@ -54,6 +56,18 @@ export default function RichTextEditor({ content, onChange }: { content: string;
     if (url) editor.chain().focus().setImage({ src: url }).run();
   };
 
+  const setLink = () => {
+    if (!editor) return;
+    const prev = editor.getAttributes('link').href as string | undefined;
+    const url = prompt('URL:', prev || 'https://');
+    if (url === null) return;
+    if (url === '') {
+      editor.chain().focus().extendMarkRange('link').unsetLink().run();
+      return;
+    }
+    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+  };
+
   useEffect(() => {
     if (!editor) return;
     const handler = (e: KeyboardEvent) => {
@@ -75,6 +89,7 @@ export default function RichTextEditor({ content, onChange }: { content: string;
         p: addImage,
         z: () => editor.chain().focus().undo().run(),
         y: () => editor.chain().focus().redo().run(),
+        k: setLink,
       };
       const fn = map[key];
       if (fn) { e.preventDefault(); fn(); }
@@ -146,6 +161,7 @@ export default function RichTextEditor({ content, onChange }: { content: string;
         </div>
 
         <button onMouseDown={(e) => e.preventDefault()} onClick={addImage} className={btnCls(false)} title="Insert Image (Alt+Shift+P)"><ImageIcon className="w-4 h-4" /></button>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={setLink} className={btnCls(editor.isActive('link'))} title="Insert Link (Alt+Shift+K)"><LinkIcon className="w-4 h-4" /></button>
         <div className="w-px h-5 bg-[#222634] mx-0.5"></div>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()} className={btnCls(false)} title="Undo (Alt+Shift+Z)"><Undo className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()} className={btnCls(false)} title="Redo (Alt+Shift+Y)"><Redo className="w-4 h-4" /></button>

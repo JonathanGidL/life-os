@@ -35,7 +35,11 @@ export default function ColumnMenu({
       onClose();
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    const onScroll = () => onClose();
+    const onScroll = (e: Event) => {
+      const t = e.target as Node | null;
+      if (t && ref.current?.contains(t)) return;
+      onClose();
+    };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);

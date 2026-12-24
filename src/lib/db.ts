@@ -82,6 +82,7 @@ const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-clubs', name: 'CLUBS & ACTS', color: '#A855F7', created_at: new Date().toISOString() },
   { id: 'cat-comps', name: 'TO & COMPS', color: '#10B981', created_at: new Date().toISOString() },
   { id: 'cat-trainings', name: 'TRAININGS', color: '#3B82F6', created_at: new Date().toISOString() },
+  { id: 'cat-gcal', name: 'GCAL', color: '#A78BFA', created_at: new Date().toISOString() },
 ];
 
 export class LifeOSDatabase extends Dexie {
