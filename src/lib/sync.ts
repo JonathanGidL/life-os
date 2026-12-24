@@ -28,9 +28,23 @@ async function syncSimpleTable(opts: {
     const ru = r ? new Date(remoteUpdated(r) || r.created_at || 0).getTime() : 0;
     if (!r || lu >= ru) toPush.push(toRemote(l));
   }
+  
+  let pushOk = true;
   if (toPush.length > 0) {
     const { error: pushErr } = await supabase.from(remoteTable).upsert(toPush, { onConflict: 'id' });
-    if (pushErr) console.warn(`[sync] push ${remoteTable}:`, pushErr.message);
+    if (pushErr) {
+      console.warn(`[sync] push ${remoteTable}:`, pushErr.message);
+      pushOk = false;
+    }
+  }
+
+  if (pushOk) {
+    const localAll = await localTable.toArray();
+    const remoteIds = new Set((remoteRows || []).map((r: any) => r.id));
+    const orphans = localAll.filter((l: any) => !remoteIds.has(l.id));
+    if (orphans.length > 0) {
+      await localTable.bulkDelete(orphans.map((o: any) => o.id));
+    }
   }
 
   for (const r of remoteRows || []) {
@@ -40,6 +54,14 @@ async function syncSimpleTable(opts: {
     if (!l || ru > lu) {
       await localTable.put(fromRemote(r));
     }
+  }
+
+  // cleanup orphan lokal (tidak ada di remote)
+  const localAll = await localTable.toArray();
+  const remoteIds = new Set((remoteRows || []).map((r: any) => r.id));
+  const orphans = localAll.filter((l: any) => !remoteIds.has(l.id));
+  if (orphans.length > 0) {
+    await localTable.bulkDelete(orphans.map((o: any) => o.id));
   }
 }
 
@@ -126,17 +148,25 @@ export async function syncFromCloud(forceReset = false) {
     // Pull items
     const { data: cloudItems, error: itemsErr } = await supabase.from('items').select('*');
     if (itemsErr) throw itemsErr;
-    if (cloudItems && cloudItems.length > 0) {
-      const pendingNow = await db.items.filter((i: any) => i.sync_status === 'pending').toArray();
-      const pendingIds = new Set(pendingNow.map((i: any) => i.id));
-      const clean = cloudItems
+
+    const pendingNow = await db.items.filter((i: any) => i.sync_status === 'pending').toArray();
+    const pendingIds = new Set(pendingNow.map((i: any) => i.id));
+    const cloudList = cloudItems || [];
+    const remoteIds = new Set(cloudList.map((i: any) => i.id));
+
+    // hapus orphan lokal: tidak ada di remote & bukan pending → buang
+    const localAll = await db.items.toArray();
+    const orphans = localAll.filter(
+      (l: any) => !remoteIds.has(l.id) && !pendingIds.has(l.id)
+    );
+    if (orphans.length > 0) {
+      await db.items.bulkDelete(orphans.map((o: any) => o.id));
+    }
+
+    if (cloudList.length > 0) {
+      const clean = cloudList
         .filter((i: any) => !pendingIds.has(i.id))
         .map((i: any) => ({ ...i, is_all_day: i.is_all_day || false }));
-      if (forceReset) {
-        const localAll = await db.items.toArray();
-        const toDelete = localAll.filter((i: any) => !pendingIds.has(i.id)).map((i: any) => i.id);
-        if (toDelete.length > 0) await db.items.bulkDelete(toDelete);
-      }
       await db.items.bulkPut(clean);
     }
 
