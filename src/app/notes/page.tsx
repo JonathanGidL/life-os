@@ -209,7 +209,7 @@ export default function NotesPage() {
 
   return (
     <AppLayout>
-      <div className="flex h-[calc(100vh-140px)] md:h-[calc(100vh-120px)] bg-[#121215] border border-[#27272A] rounded-2xl overflow-hidden shadow-lg">
+      <div className="flex h-[calc(100dvh-110px)] md:h-[calc(100vh-120px)] bg-[#121215] border border-[#27272A] rounded-2xl overflow-hidden shadow-lg">
         {/* Sidebar */}
         <div
           className={`w-full md:w-[300px] border-r border-[#27272A] flex-col bg-[#121215] shrink-0 ${
@@ -320,55 +320,56 @@ export default function NotesPage() {
           {selectedId ? (
             <>
               <header className="border-b border-[#27272A] bg-[#09090B] shrink-0">
-                <div className="flex items-center gap-2 px-4 md:px-6 py-2.5">
+                {/* Row 1: back + title */}
+                <div className="flex items-center gap-2 px-3 md:px-6 py-2">
                   <button
                     onClick={() => setSelectedId(null)}
                     className="md:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181C] shrink-0"
                     title="Kembali ke daftar"
                   >
-                    <ChevronLeft className="w-5 h-5" />
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
                   <input
                     type="text"
                     value={title}
                     onChange={(e) => { setTitle(e.target.value); triggerAutoSave(e.target.value, content); }}
                     placeholder="Judul catatan..."
-                    className="bg-transparent text-xl font-bold text-white focus:outline-none flex-1 min-w-0 placeholder-zinc-600"
+                    className="bg-transparent text-base md:text-xl font-bold text-white focus:outline-none flex-1 min-w-0 placeholder-zinc-600"
                   />
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => updateNoteMeta({ pinned: !selectedNote?.metadata?.pinned })}
-                      className={`p-2 rounded-lg transition-colors ${selectedNote?.metadata?.pinned ? 'bg-amber-500/20 text-amber-400' : 'text-zinc-400 hover:text-white hover:bg-[#18181C]'}`}
-                      title={selectedNote?.metadata?.pinned ? 'Unpin' : 'Pin'}
-                    >
-                      {selectedNote?.metadata?.pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
-                    </button>
-                    <button
-                      onClick={() => updateNoteMeta({ archived: !selectedNote?.metadata?.archived })}
-                      className={`p-2 rounded-lg transition-colors ${selectedNote?.metadata?.archived ? 'bg-zinc-700 text-zinc-300' : 'text-zinc-400 hover:text-white hover:bg-[#18181C]'}`}
-                      title={selectedNote?.metadata?.archived ? 'Unarchive' : 'Archive'}
-                    >
-                      <FileText className="w-4 h-4" />
-                    </button>
-                    <label className="relative p-2 rounded-lg cursor-pointer text-zinc-400 hover:text-white hover:bg-[#18181C]">
-                      <span className="w-4 h-4 rounded" style={{ backgroundColor: selectedNote?.metadata?.color || '#3b82f6', display: 'inline-block' }} />
-                      <input type="color" value={selectedNote?.metadata?.color || '#3b82f6'}
-                        onChange={(e) => updateNoteMeta({ color: e.target.value })}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                    </label>
-                    <input type="datetime-local"
-                      value={selectedNote?.metadata?.reminder || ''}
-                      onChange={(e) => updateNoteMeta({ reminder: e.target.value || undefined })}
-                      className="bg-[#18181C] border border-[#27272A] rounded-lg px-2 py-1 text-[11px] text-zinc-300 [color-scheme:dark] focus:outline-none focus:border-blue-500 w-[150px]"
-                      title="Reminder" />
-                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 px-4 md:px-6 pb-2.5 flex-wrap">
+                {/* Row 2: actions */}
+                <div className="flex items-center gap-1 px-3 md:px-6 pb-2 flex-wrap">
+                  <button
+                    onClick={() => updateNoteMeta({ pinned: !selectedNote?.metadata?.pinned })}
+                    className={`p-1.5 rounded-lg transition-colors ${selectedNote?.metadata?.pinned ? 'bg-amber-500/20 text-amber-400' : 'text-zinc-400 hover:text-white hover:bg-[#18181C]'}`}
+                    title={selectedNote?.metadata?.pinned ? 'Unpin' : 'Pin'}
+                  >
+                    {selectedNote?.metadata?.pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                  </button>
+                  <button
+                    onClick={() => updateNoteMeta({ archived: !selectedNote?.metadata?.archived })}
+                    className={`p-1.5 rounded-lg transition-colors ${selectedNote?.metadata?.archived ? 'bg-zinc-700 text-zinc-300' : 'text-zinc-400 hover:text-white hover:bg-[#18181C]'}`}
+                    title={selectedNote?.metadata?.archived ? 'Unarchive' : 'Archive'}
+                  >
+                    <FileText className="w-4 h-4" />
+                  </button>
+                  <label className="relative p-1.5 rounded-lg cursor-pointer text-zinc-400 hover:text-white hover:bg-[#18181C]">
+                    <span className="w-4 h-4 rounded block" style={{ backgroundColor: selectedNote?.metadata?.color || '#3b82f6' }} />
+                    <input type="color" value={selectedNote?.metadata?.color || '#3b82f6'}
+                      onChange={(e) => updateNoteMeta({ color: e.target.value })}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                  </label>
+                  <input type="datetime-local"
+                    value={selectedNote?.metadata?.reminder || ''}
+                    onChange={(e) => updateNoteMeta({ reminder: e.target.value || undefined })}
+                    className="bg-[#18181C] border border-[#27272A] rounded-lg px-1.5 py-1 text-[10px] text-zinc-300 [color-scheme:dark] focus:outline-none focus:border-blue-500 w-[125px] md:w-[150px]"
+                    title="Reminder" />
+
                   <div className="relative shrink-0">
                     <button
                       onClick={() => setTagPickerOpen((o) => !o)}
-                      className={`p-2 rounded-lg transition-colors flex items-center gap-1.5 ${tagPickerOpen ? 'bg-blue-500/20 text-blue-300' : 'text-zinc-400 hover:text-white hover:bg-[#18181C]'}`}
+                      className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 ${tagPickerOpen ? 'bg-blue-500/20 text-blue-300' : 'text-zinc-400 hover:text-white hover:bg-[#18181C]'}`}
                       title="Label catatan"
                     >
                       <Tag className="w-4 h-4" />
@@ -403,50 +404,26 @@ export default function NotesPage() {
                       </>
                     )}
                   </div>
-
-                  {noteTags.map((t) => {
-                    const lbl = labels.find((x) => x.name === t);
-                    return (
-                      <span key={t} className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded border font-semibold"
-                        style={{ color: lbl?.color || '#a1a1aa', borderColor: (lbl?.color || '#3f3f46') + '80', backgroundColor: (lbl?.color || '#3f3f46') + '20' }}>
-                        {t}
-                        <button onClick={() => toggleTag(t)} className="hover:text-white opacity-70 hover:opacity-100" title="Lepas label">
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      </span>
-                    );
-                  })}
                 </div>
+
+                {/* Row 3: selected tags */}
+                {noteTags.length > 0 && (
+                  <div className="flex items-center gap-1.5 px-3 md:px-6 pb-2 flex-wrap">
+                    {noteTags.map((t) => {
+                      const lbl = labels.find((x) => x.name === t);
+                      return (
+                        <span key={t} className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded border font-semibold"
+                          style={{ color: lbl?.color || '#a1a1aa', borderColor: (lbl?.color || '#3f3f46') + '80', backgroundColor: (lbl?.color || '#3f3f46') + '20' }}>
+                          {t}
+                          <button onClick={() => toggleTag(t)} className="hover:text-white opacity-70 hover:opacity-100" title="Lepas label">
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </header>
-
-              {/* Selected tags row */}
-              {noteTags.length > 0 && (
-                <div className="px-4 md:px-6 py-2 border-b border-[#27272A] flex flex-wrap gap-1.5 shrink-0">
-                  {noteTags.map((t) => {
-                    const lbl = labels.find((x) => x.name === t);
-                    return (
-                      <span
-                        key={t}
-                        className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded border font-semibold"
-                        style={{
-                          color: lbl?.color || '#a1a1aa',
-                          borderColor: (lbl?.color || '#3f3f46') + '80',
-                          backgroundColor: (lbl?.color || '#3f3f46') + '20',
-                        }}
-                      >
-                        {t}
-                        <button
-                          onClick={() => toggleTag(t)}
-                          className="hover:text-white opacity-70 hover:opacity-100"
-                          title="Lepas label"
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
 
               <div
                 className="flex-1 overflow-y-auto px-8 py-4 custom-scrollbar"

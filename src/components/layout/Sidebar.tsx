@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { LayoutDashboard, Calendar, KanbanSquare, FileText, Settings, Rocket, ChevronLeft, ChevronRight, CheckSquare } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import SyncStatusIndicator from '../SyncStatusIndicator';
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -77,6 +78,9 @@ export default function Sidebar() {
               <span className="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center text-[10px] text-white font-bold not-italic">N</span>
               Less noise. More focus.
             </p>
+            <div className='mt-3'>
+              <SyncStatusIndicator/>
+            </div>
           </div>
         </div>
       )}

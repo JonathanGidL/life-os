@@ -86,29 +86,29 @@ export default function RichTextEditor({ content, onChange }: { content: string;
   if (!editor) return null;
 
   const btnCls = (active: boolean) =>
-    `p-2 rounded-lg transition-colors hover:bg-[#181C26] ${active ? 'bg-[#181C26] text-blue-400' : 'text-gray-400'}`;
+    `p-1.5 md:p-2 rounded-lg transition-colors hover:bg-[#181C26] shrink-0 ${active ? 'bg-[#181C26] text-blue-400' : 'text-gray-400'}`;
 
   return (
     <div className="flex flex-col h-full">
-      <div className="sticky top-0 bg-[#0B0D12] z-10 flex items-center gap-1 p-2 border-b border-[#222634] mb-4 flex-wrap relative">
+      <div className="sticky top-0 bg-[#0B0D12] z-10 flex items-center gap-0.5 p-1.5 md:p-2 border-b border-[#222634] mb-3 md:mb-4 flex-wrap relative">
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()} className={btnCls(editor.isActive('bold'))} title="Bold (Alt+Shift+B)"><Bold className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()} className={btnCls(editor.isActive('italic'))} title="Italic (Alt+Shift+I)"><Italic className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleUnderline().run()} className={btnCls(editor.isActive('underline'))} title="Underline (Alt+Shift+U)"><UnderlineIcon className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleStrike().run()} className={btnCls(editor.isActive('strike'))} title="Strikethrough (Alt+Shift+S)"><Strikethrough className="w-4 h-4" /></button>
-        <div className="w-px h-6 bg-[#222634] mx-1"></div>
+        <div className="w-px h-5 bg-[#222634] mx-0.5"></div>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={btnCls(editor.isActive('heading', { level: 1 }))} title="Heading 1 (Alt+Shift+1)"><Heading1 className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={btnCls(editor.isActive('heading', { level: 2 }))} title="Heading 2 (Alt+Shift+2)"><Heading2 className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} className={btnCls(editor.isActive('heading', { level: 3 }))} title="Heading 3 (Alt+Shift+3)"><Heading3 className="w-4 h-4" /></button>
-        <div className="w-px h-6 bg-[#222634] mx-1"></div>
+        <div className="w-px h-5 bg-[#222634] mx-0.5"></div>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleBulletList().run()} className={btnCls(editor.isActive('bulletList'))} title="Bullet List (Alt+Shift+L)"><List className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleOrderedList().run()} className={btnCls(editor.isActive('orderedList'))} title="Numbered List (Alt+Shift+O)"><ListOrdered className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()} className={btnCls(editor.isActive('taskList'))} title="Checklist (Alt+Shift+T)"><CheckSquare className="w-4 h-4" /></button>
-        <div className="w-px h-6 bg-[#222634] mx-1"></div>
+        <div className="w-px h-5 bg-[#222634] mx-0.5"></div>
 
         <div className="relative">
           <button onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((p) => (p === 'text' ? null : 'text'))} className={btnCls(palette === 'text')} title="Text Color (Alt+Shift+C)"><Palette className="w-4 h-4" /></button>
           {palette === 'text' && (
-            <div className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1.5 w-44 shadow-2xl">
+            <div className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-5 gap-1 w-40 shadow-2xl">
               <button type="button" onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { editor.chain().focus().unsetColor().run(); setPalette(null); }}
                 className="col-span-5 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">
@@ -126,7 +126,7 @@ export default function RichTextEditor({ content, onChange }: { content: string;
         <div className="relative">
           <button onMouseDown={(e) => e.preventDefault()} onClick={() => setPalette((p) => (p === 'highlight' ? null : 'highlight'))} className={btnCls(editor.isActive('highlight'))} title="Highlight (Alt+Shift+H)"><Highlighter className="w-4 h-4" /></button>
           {palette === 'highlight' && (
-            <div className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-4 gap-1.5 w-40 shadow-2xl">
+            <div className="absolute top-full left-0 mt-1 z-50 bg-[#18181C] border border-[#2E323F] rounded-xl p-2 grid grid-cols-4 gap-1 w-40 shadow-2xl">
               <button type="button" onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { editor.chain().focus().unsetHighlight().run(); setPalette(null); }}
                 className="col-span-4 text-[10px] text-zinc-300 hover:text-white px-2 py-1 rounded bg-[#121215] border border-[#27272A]">
@@ -146,7 +146,7 @@ export default function RichTextEditor({ content, onChange }: { content: string;
         </div>
 
         <button onMouseDown={(e) => e.preventDefault()} onClick={addImage} className={btnCls(false)} title="Insert Image (Alt+Shift+P)"><ImageIcon className="w-4 h-4" /></button>
-        <div className="w-px h-6 bg-[#222634] mx-1"></div>
+        <div className="w-px h-5 bg-[#222634] mx-0.5"></div>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()} className={btnCls(false)} title="Undo (Alt+Shift+Z)"><Undo className="w-4 h-4" /></button>
         <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()} className={btnCls(false)} title="Redo (Alt+Shift+Y)"><Redo className="w-4 h-4" /></button>
       </div>

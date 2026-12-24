@@ -1,123 +1,220 @@
 import { supabase } from './supabase';
 import { db } from './db';
+import { v4 as uuidv4 } from 'uuid';
 
 let isSyncing = false;
+const nowIso = () => new Date().toISOString();
+const eqJson = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+async function syncSimpleTable(opts: {
+  localTable: any;
+  remoteTable: string;
+  toRemote: (l: any) => any;
+  fromRemote: (r: any) => any;
+  localUpdated: (l: any) => string | undefined;
+  remoteUpdated: (r: any) => string | undefined;
+}) {
+  const { localTable, remoteTable, toRemote, fromRemote, localUpdated, remoteUpdated } = opts;
+  const { data: remoteRows, error } = await supabase.from(remoteTable).select('*');
+  if (error) { console.warn(`[sync] pull ${remoteTable}:`, error.message); return; }
+
+  const remoteMap = new Map((remoteRows || []).map((r: any) => [r.id, r]));
+  const localRows = await localTable.toArray();
+
+  const toPush: any[] = [];
+  for (const l of localRows) {
+    const r = remoteMap.get(l.id);
+    const lu = new Date(localUpdated(l) || l.created_at || 0).getTime();
+    const ru = r ? new Date(remoteUpdated(r) || r.created_at || 0).getTime() : 0;
+    if (!r || lu >= ru) toPush.push(toRemote(l));
+  }
+  if (toPush.length > 0) {
+    const { error: pushErr } = await supabase.from(remoteTable).upsert(toPush, { onConflict: 'id' });
+    if (pushErr) console.warn(`[sync] push ${remoteTable}:`, pushErr.message);
+  }
+
+  for (const r of remoteRows || []) {
+    const l = await localTable.get(r.id);
+    const ru = new Date(remoteUpdated(r) || r.created_at || 0).getTime();
+    const lu = l ? new Date(localUpdated(l) || l.created_at || 0).getTime() : 0;
+    if (!l || ru > lu) {
+      await localTable.put(fromRemote(r));
+    }
+  }
+}
 
 export async function syncFromCloud(forceReset = false) {
   if (isSyncing) return;
   isSyncing = true;
-
   try {
-    // 1. Push pending items
+    // ===== ITEMS =====
     const pendingItems = await db.items.filter((i: any) => i.sync_status === 'pending').toArray();
     if (pendingItems.length > 0) {
-      const clean = pendingItems.map(({ sync_status, ...rest }) => rest);
-      const { error } = await supabase.from('items').upsert(clean);
-      if (!error) {
-        for (const it of pendingItems) await db.items.update(it.id, { sync_status: undefined } as any);
+      const ids = pendingItems.map((i: any) => i.id);
+      const { data: remoteRows } = await supabase.from('items').select('*').in('id', ids);
+      const remoteMap = new Map((remoteRows || []).map((r: any) => [r.id, r]));
+
+      const toUpsert: any[] = [];
+      const duplicates: any[] = [];
+
+      for (const local of pendingItems as any[]) {
+        const remote = remoteMap.get(local.id);
+        const localTs = new Date(local.updated_at || 0).getTime();
+        const remoteTs = remote ? new Date(remote.updated_at || 0).getTime() : 0;
+        const diff = remote
+          ? (remote.title !== local.title || remote.status !== local.status || !eqJson(remote.metadata, local.metadata))
+          : false;
+
+        if (remote && remoteTs > localTs && diff) {
+          // conflict → simpan versi lokal sebagai duplicate, biarkan versi remote menang di original
+          const dupId = uuidv4();
+          const dup = {
+            ...local,
+            id: dupId,
+            title: `${local.title} (conflict copy)`,
+            metadata: {
+              ...(local.metadata || {}),
+              _conflict: true,
+              _conflictOf: local.id,
+              _conflictRemote: {
+                title: remote.title,
+                status: remote.status,
+                metadata: remote.metadata,
+                updated_at: remote.updated_at,
+              },
+            },
+            created_at: nowIso(),
+            updated_at: nowIso(),
+            sync_status: 'pending',
+          };
+          await db.items.add(dup as any);
+          duplicates.push(dup);
+          await db.items.update(local.id, { sync_status: undefined } as any);
+        } else {
+          const { sync_status, ...rest } = local;
+          toUpsert.push(rest);
+        }
+      }
+
+      if (duplicates.length > 0) {
+        for (const d of duplicates) {
+          const { sync_status, ...rest } = d;
+          toUpsert.push(rest);
+        }
+      }
+
+      if (toUpsert.length > 0) {
+        const { error } = await supabase.from('items').upsert(toUpsert);
+        if (!error) {
+          for (const local of pendingItems as any[]) {
+            const cur = await db.items.get(local.id);
+            if (cur && (cur as any).sync_status === 'pending') {
+              await db.items.update(local.id, { sync_status: undefined } as any);
+            }
+          }
+          for (const d of duplicates) {
+            await db.items.update(d.id, { sync_status: undefined } as any);
+          }
+        } else {
+          console.warn('[sync] push items:', error.message);
+        }
       }
     }
 
-    // 2. Push categories
-    const localCats = await db.categories.toArray();
-    if (localCats.length > 0) {
-      for (const c of localCats) {
-        await supabase.from('categories').delete().eq('name', c.name).neq('id', c.id);
-      }
-      const payload = localCats.map((c) => ({
-        id: c.id, name: c.name, color: c.color, gcal_id: c.gcalId || null, created_at: c.created_at,
-      }));
-      await supabase.from('categories').upsert(payload, { onConflict: 'id' });
-    }
-
-    // 3. Push fields
-    const localFields = await db.fields.toArray();
-    if (localFields.length > 0) {
-      const payload = localFields.map((f) => ({
-        id: f.id, category_name: f.categoryName, name: f.name, type: f.type,
-        options: f.options || [], option_colors: f.optionColors || {},
-        formula_type: f.formulaType || null, formula_expression: f.formulaExpression || null,
-        created_at: f.created_at,
-      }));
-      await supabase.from('fields').upsert(payload, { onConflict: 'id' });
-    }
-
-    // 3b. Push note labels
-    const localLabels = await db.noteLabels.toArray();
-    if (localLabels.length > 0) {
-      const payload = localLabels.map((l) => ({
-        id: l.id, name: l.name, color: l.color, created_at: l.created_at,
-      }));
-      await supabase.from('note_labels').upsert(payload, { onConflict: 'id' });
-    }
-
-    const localTaskLabels = await db.taskLabels.toArray();
-    if (localTaskLabels.length > 0) {
-      const payload = localTaskLabels.map((l) => ({
-        id: l.id, name: l.name, color: l.color, created_at: l.created_at,
-      }));
-      await supabase.from('task_labels').upsert(payload, { onConflict: 'id' });
-    }
-
-    // 4. Pull items
-    const { data: cloudItems, error: itemsError } = await supabase.from('items').select('*');
-    if (itemsError) throw itemsError;
-
+    // Pull items
+    const { data: cloudItems, error: itemsErr } = await supabase.from('items').select('*');
+    if (itemsErr) throw itemsErr;
     if (cloudItems && cloudItems.length > 0) {
-      const pendingIds = new Set(pendingItems.map((i) => i.id));
+      const pendingNow = await db.items.filter((i: any) => i.sync_status === 'pending').toArray();
+      const pendingIds = new Set(pendingNow.map((i: any) => i.id));
       const clean = cloudItems
-        .filter((i) => !pendingIds.has(i.id))
-        .map((i) => ({ ...i, is_all_day: i.is_all_day || false }));
-
+        .filter((i: any) => !pendingIds.has(i.id))
+        .map((i: any) => ({ ...i, is_all_day: i.is_all_day || false }));
       if (forceReset) {
-        const pendingNow = await db.items.filter((i: any) => i.sync_status === 'pending').toArray();
-        const pendingIdsNow = new Set(pendingNow.map((i) => i.id));
         const localAll = await db.items.toArray();
-        const toDelete = localAll.filter((i) => !pendingIdsNow.has(i.id)).map((i) => i.id);
+        const toDelete = localAll.filter((i: any) => !pendingIds.has(i.id)).map((i: any) => i.id);
         if (toDelete.length > 0) await db.items.bulkDelete(toDelete);
       }
       await db.items.bulkPut(clean);
     }
 
-    // 5. Pull categories
-    const { data: cloudCats } = await supabase.from('categories').select('*');
-    if (cloudCats && cloudCats.length > 0) {
-      await db.categories.bulkPut(cloudCats.map((c) => ({
-        id: c.id, name: c.name, color: c.color || '#3B82F6',
-        gcalId: c.gcal_id || undefined, created_at: c.created_at || new Date().toISOString(),
-      })));
-    }
+    // ===== CATEGORIES =====
+    await syncSimpleTable({
+      localTable: db.categories,
+      remoteTable: 'categories',
+      toRemote: (c: any) => ({
+        id: c.id, name: c.name, color: c.color, gcal_id: c.gcalId || null,
+        created_at: c.created_at, updated_at: c.updated_at || c.created_at || nowIso(),
+      }),
+      fromRemote: (r: any) => ({
+        id: r.id, name: r.name, color: r.color || '#3B82F6',
+        gcalId: r.gcal_id || undefined,
+        created_at: r.created_at || nowIso(), updated_at: r.updated_at || r.created_at,
+      }),
+      localUpdated: (c: any) => c.updated_at,
+      remoteUpdated: (r: any) => r.updated_at,
+    });
 
-    // 6. Pull fields
-    const { data: cloudFields } = await supabase.from('fields').select('*');
-    if (cloudFields && cloudFields.length > 0) {
-      await db.fields.bulkPut(cloudFields.map((f) => ({
-        id: f.id, categoryName: f.category_name, name: f.name, type: f.type,
-        options: f.options || [], optionColors: f.option_colors || {},
-        formulaType: f.formula_type || undefined,
-        formulaExpression: f.formula_expression || undefined,
-        created_at: f.created_at || new Date().toISOString(),
-      })));
-    }
+    // ===== FIELDS =====
+    await syncSimpleTable({
+      localTable: db.fields,
+      remoteTable: 'fields',
+      toRemote: (f: any) => ({
+        id: f.id, category_name: f.categoryName, name: f.name, type: f.type,
+        options: f.options || [], option_colors: f.optionColors || {},
+        formula_type: f.formulaType || null,
+        formula_expression: f.formulaExpression || null,
+        status_groups: f.statusGroups || {},
+        created_at: f.created_at, updated_at: f.updated_at || f.created_at || nowIso(),
+      }),
+      fromRemote: (r: any) => ({
+        id: r.id, categoryName: r.category_name, name: r.name, type: r.type,
+        options: r.options || [], optionColors: r.option_colors || {},
+        formulaType: r.formula_type || undefined,
+        formulaExpression: r.formula_expression || undefined,
+        statusGroups: r.status_groups || undefined,
+        created_at: r.created_at || nowIso(), updated_at: r.updated_at || r.created_at,
+      }),
+      localUpdated: (f: any) => f.updated_at,
+      remoteUpdated: (r: any) => r.updated_at,
+    });
 
-    // 6b. Pull note labels
-    const { data: cloudLabels } = await supabase.from('note_labels').select('*');
-    if (cloudLabels && cloudLabels.length > 0) {
-      await db.noteLabels.bulkPut(cloudLabels.map((l) => ({
-        id: l.id, name: l.name, color: l.color || '#3B82F6',
-        created_at: l.created_at || new Date().toISOString(),
-      })));
-    }
+    // ===== NOTE LABELS =====
+    await syncSimpleTable({
+      localTable: db.noteLabels,
+      remoteTable: 'note_labels',
+      toRemote: (l: any) => ({
+        id: l.id, name: l.name, color: l.color,
+        created_at: l.created_at, updated_at: l.updated_at || l.created_at || nowIso(),
+      }),
+      fromRemote: (r: any) => ({
+        id: r.id, name: r.name, color: r.color || '#3B82F6',
+        created_at: r.created_at || nowIso(), updated_at: r.updated_at || r.created_at,
+      }),
+      localUpdated: (l: any) => l.updated_at,
+      remoteUpdated: (r: any) => r.updated_at,
+    });
 
-    const { data: cloudTaskLabels } = await supabase.from('task_labels').select('*');
-    if (cloudTaskLabels && cloudTaskLabels.length > 0) {
-      await db.taskLabels.bulkPut(cloudTaskLabels.map((l) => ({
-        id: l.id, name: l.name, color: l.color || '#3B82F6',
-        created_at: l.created_at || new Date().toISOString(),
-      })));
-    }
+    // ===== TASK LABELS =====
+    await syncSimpleTable({
+      localTable: db.taskLabels,
+      remoteTable: 'task_labels',
+      toRemote: (l: any) => ({
+        id: l.id, name: l.name, color: l.color,
+        created_at: l.created_at, updated_at: l.updated_at || l.created_at || nowIso(),
+      }),
+      fromRemote: (r: any) => ({
+        id: r.id, name: r.name, color: r.color || '#3B82F6',
+        created_at: r.created_at || nowIso(), updated_at: r.updated_at || r.created_at,
+      }),
+      localUpdated: (l: any) => l.updated_at,
+      remoteUpdated: (r: any) => r.updated_at,
+    });
+
+    localStorage.setItem('orbit-last-sync', nowIso());
+    window.dispatchEvent(new CustomEvent('orbit:sync'));
   } catch (e) {
-    console.error('Sync error:', e);
+    console.error('[sync] error:', e);
   } finally {
     isSyncing = false;
   }
@@ -142,10 +239,16 @@ export function subscribeRealtimeSync() {
       try {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const r = payload.new as any;
-          await db.categories.put({
-            id: r.id, name: r.name, color: r.color || '#3B82F6',
-            gcalId: r.gcal_id || undefined, created_at: r.created_at,
-          });
+          const local = await db.categories.get(r.id);
+          const ru = new Date(r.updated_at || 0).getTime();
+          const lu = local ? new Date((local as any).updated_at || (local as any).created_at || 0).getTime() : 0;
+          if (!local || ru >= lu) {
+            await db.categories.put({
+              id: r.id, name: r.name, color: r.color || '#3B82F6',
+              gcalId: r.gcal_id || undefined, created_at: r.created_at,
+              updated_at: r.updated_at || r.created_at,
+            } as any);
+          }
         } else if (payload.eventType === 'DELETE') {
           await db.categories.delete((payload.old as any).id);
         }
@@ -155,13 +258,19 @@ export function subscribeRealtimeSync() {
       try {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const f = payload.new as any;
-          await db.fields.put({
-            id: f.id, categoryName: f.category_name, name: f.name, type: f.type,
-            options: f.options || [], optionColors: f.option_colors || {},
-            formulaType: f.formula_type || undefined,
-            formulaExpression: f.formula_expression || undefined,
-            created_at: f.created_at,
-          });
+          const local = await db.fields.get(f.id);
+          const ru = new Date(f.updated_at || 0).getTime();
+          const lu = local ? new Date((local as any).updated_at || (local as any).created_at || 0).getTime() : 0;
+          if (!local || ru >= lu) {
+            await db.fields.put({
+              id: f.id, categoryName: f.category_name, name: f.name, type: f.type,
+              options: f.options || [], optionColors: f.option_colors || {},
+              formulaType: f.formula_type || undefined,
+              formulaExpression: f.formula_expression || undefined,
+              statusGroups: f.status_groups || undefined,
+              created_at: f.created_at, updated_at: f.updated_at || f.created_at,
+            } as any);
+          }
         } else if (payload.eventType === 'DELETE') {
           await db.fields.delete((payload.old as any).id);
         }
@@ -171,10 +280,15 @@ export function subscribeRealtimeSync() {
       try {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const l = payload.new as any;
-          await db.noteLabels.put({
-            id: l.id, name: l.name, color: l.color || '#3B82F6',
-            created_at: l.created_at || new Date().toISOString(),
-          });
+          const local = await db.noteLabels.get(l.id);
+          const ru = new Date(l.updated_at || 0).getTime();
+          const lu = local ? new Date((local as any).updated_at || (local as any).created_at || 0).getTime() : 0;
+          if (!local || ru >= lu) {
+            await db.noteLabels.put({
+              id: l.id, name: l.name, color: l.color || '#3B82F6',
+              created_at: l.created_at || nowIso(), updated_at: l.updated_at || l.created_at,
+            } as any);
+          }
         } else if (payload.eventType === 'DELETE') {
           await db.noteLabels.delete((payload.old as any).id);
         }
@@ -184,10 +298,15 @@ export function subscribeRealtimeSync() {
       try {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const l = payload.new as any;
-          await db.taskLabels.put({
-            id: l.id, name: l.name, color: l.color || '#3B82F6',
-            created_at: l.created_at || new Date().toISOString(),
-          });
+          const local = await db.taskLabels.get(l.id);
+          const ru = new Date(l.updated_at || 0).getTime();
+          const lu = local ? new Date((local as any).updated_at || (local as any).created_at || 0).getTime() : 0;
+          if (!local || ru >= lu) {
+            await db.taskLabels.put({
+              id: l.id, name: l.name, color: l.color || '#3B82F6',
+              created_at: l.created_at || nowIso(), updated_at: l.updated_at || l.created_at,
+            } as any);
+          }
         } else if (payload.eventType === 'DELETE') {
           await db.taskLabels.delete((payload.old as any).id);
         }
@@ -199,7 +318,7 @@ export function subscribeRealtimeSync() {
 }
 
 export async function softDeleteItem(id: string) {
-  const now = new Date().toISOString();
+  const now = nowIso();
   await db.items.update(id, { deleted_at: now, updated_at: now, sync_status: 'pending' } as any);
   syncFromCloud();
 }

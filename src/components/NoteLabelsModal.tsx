@@ -42,6 +42,7 @@ export default function NoteLabelsModal({ open, onClose }: { open: boolean; onCl
   const removeLabel = async (id: string) => {
     if (!confirm('Hapus label ini? Label pada catatan lama tetap tersimpan sebagai teks.')) return;
     await db.noteLabels.delete(id);
+    await (await import('@/lib/supabase')).supabase.from('note_labels').delete().eq('id', id);
     syncFromCloud();
   };
 

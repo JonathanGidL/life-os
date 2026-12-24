@@ -163,30 +163,14 @@ export default function Dashboard() {
 
   const upcomingReminders = useMemo(() => {
     if (!mounted || !currentDate) return [];
-    const today = new Date(currentDate);
-    today.setHours(0, 0, 0, 0);
-    const in3 = new Date(today);
-    in3.setDate(in3.getDate() + 3);
-    in3.setHours(0, 0, 0, 0);
-
+    const today = new Date(currentDate); today.setHours(0, 0, 0, 0);
+    const in3 = new Date(today); in3.setDate(in3.getDate() + 3); in3.setHours(0, 0, 0, 0);
     const getTargetDate = (i: Item): Date | null => {
-      if (i.metadata?.reminder) {
-        const d = new Date(i.metadata.reminder);
-        if (!isNaN(d.getTime())) return d;
-      }
-      if (i.start_time) {
-        const d = new Date(i.start_time);
-        if (!isNaN(d.getTime())) return d;
-      }
+      if (i.metadata?.reminder) { const d = new Date(i.metadata.reminder); if (!isNaN(d.getTime())) return d; }
+      if (i.start_time) { const d = new Date(i.start_time); if (!isNaN(d.getTime())) return d; }
       return null;
     };
-
-    return items
-      .filter((i) => {
-        if (i.deleted_at) return false;
-        const d = getTargetDate(i);
-        return !!d && d >= today && d < in3;
-      })
+    return items.filter((i) => { if (i.deleted_at) return false; const d = getTargetDate(i); return !!d && d >= today && d < in3; })
       .sort((a, b) => (getTargetDate(a)?.getTime() || 0) - (getTargetDate(b)?.getTime() || 0));
   }, [items, mounted, currentDate]);
 
@@ -196,14 +180,15 @@ export default function Dashboard() {
     if (!editingCategory) return;
     const oldName = editingCategory.name;
     const newNameUpper = newName.toUpperCase();
+    const ts = new Date().toISOString();
 
     if (newNameUpper !== oldName) {
-      await db.items.where('category').equals(oldName).modify({ category: newNameUpper });
-      await db.fields.where('categoryName').equals(oldName).modify({ categoryName: newNameUpper });
-      await db.categories.update(editingCategory.id, { name: newNameUpper, color: newColor });
+      await db.items.where('category').equals(oldName).modify({ category: newNameUpper, updated_at: ts, sync_status: 'pending' } as any);
+      await db.fields.where('categoryName').equals(oldName).modify({ categoryName: newNameUpper, updated_at: ts } as any);
+      await db.categories.update(editingCategory.id, { name: newNameUpper, color: newColor, updated_at: ts } as any);
       if (activeCategory === oldName) setActiveCategory(newNameUpper);
     } else {
-      await db.categories.update(editingCategory.id, { color: newColor });
+      await db.categories.update(editingCategory.id, { color: newColor, updated_at: ts } as any);
     }
     syncFromCloud();
   };
@@ -534,31 +519,32 @@ export default function Dashboard() {
                       <div
                         key={ev.id}
                         onClick={() => { setEditingItem(ev); setModalMode('event'); setIsModalOpen(true); }}
-                        className="bg-[#18181C] border border-[#27272A] rounded-xl p-3.5 flex items-center gap-3 md:gap-4 hover:border-zinc-600 transition-all cursor-pointer group"
+                        className="bg-[#18181C] border border-[#27272A] rounded-xl p-3 md:p-3.5 flex items-center gap-2.5 md:gap-4 hover:border-zinc-600 transition-all cursor-pointer group"
                       >
-                        <div className="flex flex-col items-center justify-center w-11 h-12 md:w-14 md:h-14 bg-[#121215] rounded-lg border border-[#27272A] group-hover:border-blue-500/50 transition-colors shrink-0">
-                          <span className="text-[9px] text-zinc-500 font-bold uppercase leading-none">
+                        <div className="flex flex-col items-center justify-center w-10 h-12 md:w-12 md:h-14 bg-[#121215] rounded-lg border border-[#27272A] group-hover:border-blue-500/50 transition-colors shrink-0">
+                          <span className="text-[8px] md:text-[9px] text-zinc-500 font-bold uppercase leading-none">
                             {d.toLocaleDateString('en-US', { month: 'short' })}
                           </span>
-                          <span className="text-base font-bold text-white font-mono leading-none mt-0.5">
+                          <span className="text-sm md:text-base font-bold text-white font-mono leading-none mt-0.5">
                             {d.getDate()}
                           </span>
-                          <span className="text-[8px] text-zinc-500 font-bold uppercase leading-none mt-0.5">
+                          <span className="text-[7px] md:text-[8px] text-zinc-500 font-bold uppercase leading-none mt-0.5">
                             {d.toLocaleDateString('en-US', { weekday: 'short' })}
                           </span>
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h3 className="text-sm font-semibold text-zinc-200 truncate group-hover:text-white transition-colors">
+                          <h3 className="text-xs md:text-sm font-semibold text-zinc-200 truncate group-hover:text-white transition-colors">
                             {ev.title || 'Untitled Event'}
                           </h3>
-                          <div className="flex items-center gap-1.5 md:gap-2 mt-1.5 text-[11px] md:text-xs text-zinc-400 font-mono">
-                            <Clock className="w-3 h-3 shrink-0" /> {timeStr}
-                            <span className="text-zinc-600">•</span>
+                          <div className="flex items-center gap-1 md:gap-1.5 mt-1 text-[10px] md:text-xs text-zinc-400 font-mono min-w-0">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span className="whitespace-nowrap shrink-0">{timeStr}</span>
+                            <span className="text-zinc-600 shrink-0">•</span>
                             <span className="truncate">{ev.category || 'GENERAL'}</span>
                           </div>
                         </div>
                         <div
-                          className={`px-2 py-1 md:px-3 md:py-1 rounded-full text-[10px] font-medium whitespace-nowrap shrink-0 ${getStatusStyle(
+                          className={`px-1.5 py-0.5 md:px-3 md:py-1 rounded-full text-[9px] md:text-[10px] font-medium whitespace-nowrap shrink-0 ${getStatusStyle(
                             ev.status
                           )}`}
                         >

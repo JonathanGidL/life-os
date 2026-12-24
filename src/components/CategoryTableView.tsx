@@ -810,6 +810,8 @@ export default function CategoryTableView({ category }: { category: string }) {
         }
       }
       await db.fields.delete(field.id);
+      const { supabase } = await import('@/lib/supabase');
+      await supabase.from('fields').delete().eq('id', field.id);
       syncFromCloud();
       return;
     }

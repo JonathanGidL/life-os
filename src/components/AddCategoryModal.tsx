@@ -43,7 +43,8 @@ export default function AddCategoryModal({ isOpen, onClose }: { isOpen: boolean;
       name: name.toUpperCase(),
       color: color,
       gcalId: gcalId, // Simpan ID GCal-nya
-      created_at: new Date().toISOString()
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     });
 
     setName('');

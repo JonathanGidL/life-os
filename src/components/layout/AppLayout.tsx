@@ -5,6 +5,7 @@ import Sidebar from './Sidebar';
 import Link from 'next/link';
 import { LayoutDashboard, Calendar as CalendarNav, KanbanSquare, FileText, Settings, CheckSquare } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import SyncStatusIndicator from '../SyncStatusIndicator';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -74,6 +75,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
+      </div>
+
+      <div
+        className="lg:hidden fixed left-3 z-40"
+        style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <SyncStatusIndicator compact />
       </div>
     </div>
   );

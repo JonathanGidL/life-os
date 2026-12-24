@@ -113,6 +113,15 @@ export default function CalendarPage() {
     return m;
   }, [dbTaskLabels]);
   const [hiddenCats, setHiddenCats] = useState<Set<string>>(new Set());
+  const [canHover, setCanHover] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(hover: hover)');
+    const update = () => setCanHover(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   const categoryColorMap = useMemo(() => {
     const map: Record<string, string> = { GCAL: '#A78BFA' };
@@ -225,6 +234,7 @@ export default function CalendarPage() {
   );
 
   const openDetail = (item: Item) => {
+    setHoveredEventId(null);
     setSelectedEvent(item);
     setIsDetailOpen(true);
   };
@@ -714,10 +724,8 @@ export default function CalendarPage() {
                             <button
                               key={ev.id}
                               onClick={() => openDetail(ev)}
-                              onMouseEnter={() => setHoveredEventId(ev.id)}
-                              onMouseLeave={() =>
-                                setHoveredEventId((cur) => (cur === ev.id ? null : cur))
-                              }
+                              onMouseEnter={canHover ? () => setHoveredEventId(ev.id) : undefined}
+                              onMouseLeave={canHover ? () => setHoveredEventId((cur) => (cur === ev.id ? null : cur)) : undefined}
                               title={`${ev.title} — ${formatEventTimeRange(ev)}`}
                               className="absolute text-left rounded-md border px-1 py-1 overflow-hidden transition-all hover:scale-[1.01] flex flex-col items-start justify-start"
                               style={{
@@ -726,7 +734,7 @@ export default function CalendarPage() {
                                 height: `${adjustedHeight}px`,
                                 left: `${leftPx}px`,
                                 right: `${rightPx}px`,
-                                zIndex: isHovered ? 999 : 10 + col,
+                                zIndex: canHover && isHovered ? 999 : 10 + col,
                               }}
                             >
                               <div className="text-[10px] font-bold leading-tight truncate w-full">
@@ -794,13 +802,13 @@ export default function CalendarPage() {
 
       {/* ================= DETAIL MODAL / BOTTOM SHEET ================= */}
       <div
-        className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-[80] transition-opacity ${
+        className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998] transition-opacity ${
           isDetailOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
         onClick={() => setIsDetailOpen(false)}
       />
       <div
-        className={`fixed z-[90] bg-[#121215] border border-[#27272A] transition-all duration-300 ${
+        className={`fixed z-[9999] bg-[#121215] border border-[#27272A] transition-all duration-300 ${
           isDetailOpen
             ? 'opacity-100 translate-y-0 lg:scale-100'
             : 'opacity-0 translate-y-10 lg:scale-95 pointer-events-none'

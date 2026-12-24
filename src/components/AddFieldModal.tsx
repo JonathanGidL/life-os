@@ -211,13 +211,14 @@ export default function AddFieldModal({
     };
 
     if (fieldToEdit) {
-      await db.fields.update(fieldToEdit.id, fieldData);
+      await db.fields.update(fieldToEdit.id, fieldData,);
     } else {
       await db.fields.add({
         id: uuidv4(),
         categoryName,
         ...fieldData,
         created_at: presetCreatedAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       });
     }
     onClose();
@@ -402,6 +403,7 @@ export default function AddFieldModal({
                 }
 
                 await db.fields.delete(fieldToEdit.id);
+                await (await import('@/lib/supabase')).supabase.from('fields').delete().eq('id', fieldToEdit.id);
                 onClose();
               }}
               className="w-full bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-rose-400 font-medium py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors mt-2"

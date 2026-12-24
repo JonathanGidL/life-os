@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import { syncFromCloud } from '@/lib/sync';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { Plus } from 'lucide-react';
+import { Plus, GripVertical } from 'lucide-react';
 import AddEventModal from '@/components/AddEventModal';
 import AppLayout from '@/components/layout/AppLayout';
 import { getPillClass, resolvePillStyle } from '@/lib/field-utils';
@@ -73,7 +73,7 @@ export default function KanbanPage() {
       </header>
 
       <DragDropContext onDragEnd={onDragEnd}>
-        <div className="flex gap-6 h-full items-start overflow-x-auto pb-10 custom-scrollbar">
+        <div className="flex gap-4 md:gap-6 h-full items-start overflow-x-auto pb-10 custom-scrollbar snap-x snap-mandatory touch-pan-x overscroll-x-contain">
           {columns.map((col) => {
             const columnTasks = itemsInCategory.filter((i) => (i.status || 'Not Started').toLowerCase() === col.toLowerCase());
             const style = resolvePillStyle(col, colorMap);
@@ -94,12 +94,15 @@ export default function KanbanPage() {
                       {columnTasks.map((task, index) => (
                         <Draggable key={task.id} draggableId={task.id} index={index}>
                           {(provided, snapshot) => (
-                            <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
-                              className={`bg-[#18181C] border rounded-xl p-3.5 cursor-grab active:cursor-grabbing transition-all ${snapshot.isDragging ? 'border-blue-500 shadow-2xl scale-[1.02]' : 'border-[#27272A] hover:border-zinc-600'}`}>
-                              <h3 className="text-sm font-semibold text-zinc-200 mb-3 line-clamp-2">{task.title || 'Untitled'}</h3>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] text-zinc-400 bg-[#121215] border border-[#27272A] px-2 py-1 rounded-md">{task.category || 'GENERAL'}</span>
+                            <div ref={provided.innerRef} {...provided.draggableProps}
+                              className={`bg-[#18181C] border rounded-xl p-3.5 transition-all ${snapshot.isDragging ? 'border-blue-500 shadow-2xl scale-[1.02]' : 'border-[#27272A] hover:border-zinc-600'}`}>
+                              <div className="flex items-start gap-2 mb-3">
+                                <h3 className="text-sm font-semibold text-zinc-200 line-clamp-2 flex-1">{task.title || 'Untitled'}</h3>
+                                <span {...provided.dragHandleProps} className="cursor-grab active:cursor-grabbing text-zinc-500 hover:text-zinc-300 p-1 rounded shrink-0" title="Drag">
+                                  <GripVertical className="w-3.5 h-3.5" />
+                                </span>
                               </div>
+                              <span className="text-[10px] text-zinc-400 bg-[#121215] border border-[#27272A] px-2 py-1 rounded-md">{task.category || 'GENERAL'}</span>
                             </div>
                           )}
                         </Draggable>

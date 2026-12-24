@@ -37,6 +37,7 @@ export interface Category {
   color: string;
   gcalId?: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface Field {
@@ -56,6 +57,7 @@ export interface Field {
     complete?: string[];
   };
   created_at: string;
+  updated_at?: string;
 }
 
 export interface TaskLabel {
@@ -63,6 +65,7 @@ export interface TaskLabel {
   name: string;
   color: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface NoteLabel {
@@ -70,6 +73,7 @@ export interface NoteLabel {
   name: string;
   color: string;
   created_at: string;
+  updated_at?: string;
 }
 
 const DEFAULT_CATEGORIES: Category[] = [
@@ -172,6 +176,21 @@ db.version(4).stores({
   noteLabels: 'id, name',
   taskLabels: 'id, name',
 });
+
+// ===== Auto-stamp updated_at supaya sync antar device bekerja =====
+function attachUpdatedAtHooks(tbl: any) {
+  tbl.hook('creating', (_pk: any, obj: any) => {
+    if (!obj.updated_at) obj.updated_at = new Date().toISOString();
+  });
+  tbl.hook('updating', (mods: any) => {
+    if (mods.updated_at !== undefined) return mods;
+    return { ...mods, updated_at: new Date().toISOString() };
+  });
+}
+attachUpdatedAtHooks(db.categories);
+attachUpdatedAtHooks(db.fields);
+attachUpdatedAtHooks(db.noteLabels);
+attachUpdatedAtHooks(db.taskLabels);
 
 db.on('populate', () => {
   db.categories.bulkAdd(DEFAULT_CATEGORIES);
