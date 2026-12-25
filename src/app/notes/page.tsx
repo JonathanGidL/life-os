@@ -19,6 +19,7 @@ export default function NotesPage() {
   const [labelsModalOpen, setLabelsModalOpen] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingSaveRef = useRef<{ id: string; title: string; content: string } | null>(null);
 
   const notes = useLiveQuery(
     () => db.items.filter((i) => i.type === 'note' && !i.deleted_at).toArray()
@@ -41,6 +42,13 @@ export default function NotesPage() {
       setContent(selectedNote.content || '');
     }
   }, [selectedNote]);
+
+  useEffect(() => {
+    return () => {
+      // flush pending save ke note sebelumnya sebelum switch
+      flushPendingSave();
+    };
+  }, [selectedId]);
 
   const [showArchived, setShowArchived] = useState(false);
 
@@ -131,15 +139,37 @@ export default function NotesPage() {
   const triggerAutoSave = (newTitle: string, newContent: string) => {
     if (!selectedId) return;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    pendingSaveRef.current = { id: selectedId, title: newTitle, content: newContent };
     saveTimeoutRef.current = setTimeout(async () => {
-      await db.items.update(selectedId, {
-        title: newTitle,
-        content: newContent,
+      const ps = pendingSaveRef.current;
+      if (!ps) return;
+      pendingSaveRef.current = null;
+      await db.items.update(ps.id, {
+        title: ps.title,
+        content: ps.content,
         updated_at: new Date().toISOString(),
         sync_status: 'pending',
       });
       syncFromCloud();
-    }, 1000);
+    }, 800);
+  };
+
+  const flushPendingSave = async () => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    const ps = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    if (ps) {
+      await db.items.update(ps.id, {
+        title: ps.title,
+        content: ps.content,
+        updated_at: new Date().toISOString(),
+        sync_status: 'pending',
+      });
+      syncFromCloud();
+    }
   };
 
   const handleCreateNote = async () => {
@@ -449,6 +479,7 @@ export default function NotesPage() {
                 }}
               >
                 <RichTextEditor
+                  key={selectedId}
                   content={content}
                   onChange={(newContent) => {
                     setContent(newContent);

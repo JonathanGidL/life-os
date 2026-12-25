@@ -50,6 +50,14 @@ export default function RichTextEditor({ content, onChange }: { content: string;
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
   });
 
+  useEffect(() => {
+    if (!editor) return;
+    const cur = editor.getHTML();
+    if (content !== cur) {
+      editor.commands.setContent(content || '', { emitUpdate: false } as any);
+    }
+  }, [content, editor]);
+
   const addImage = () => {
     if (!editor) return;
     const url = prompt('URL gambar:');
