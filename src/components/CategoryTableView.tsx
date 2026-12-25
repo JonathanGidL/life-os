@@ -262,7 +262,7 @@ export default function CategoryTableView({ category }: { category: string }) {
       migratingRef.current = true;
       try {
         const existingByName = new Map<string, Field>();
-        fields.forEach((f) => existingByName.set(f.name, f));
+        fields.forEach((f) => existingByName.set(f.name.toLowerCase(), f));
 
         const metadataKeys = new Set<string>();
         itemsRaw.forEach((item) => Object.keys(item.metadata || {}).forEach((k) => { if (!isSystemKey(k)) metadataKeys.add(k); }));
@@ -270,7 +270,7 @@ export default function CategoryTableView({ category }: { category: string }) {
         const updates: Field[] = [];
         for (const key of Array.from(metadataKeys)) {
           const values = itemsRaw.map((i) => i.metadata?.[key]).filter((v) => v !== undefined);
-          const existing = existingByName.get(key);
+          const existing = existingByName.get(key.toLowerCase());
           const inferred = inferFieldMeta(key, values);
 
           if (!existing) {
@@ -1044,6 +1044,21 @@ export default function CategoryTableView({ category }: { category: string }) {
         <input type="number" defaultValue={rawVal !== null && rawVal !== undefined ? String(rawVal) : ''}
           onBlur={(e) => handleEditMetadata(item.id, f.name, e.target.value === '' ? null : Number(e.target.value))}
           className="bg-transparent text-xs text-zinc-200 font-mono focus:outline-none focus:bg-[#121215] focus:border-b focus:border-blue-500 w-20" placeholder="-" />,
+        '', cellBg
+      );
+    }
+
+    if (f.type === 'datetime') {
+      const v = rawVal ? String(rawVal) : '';
+      const d = v ? new Date(v) : null;
+      const localStr = d && !isNaN(d.getTime()) ? d.toISOString().slice(0, 16) : '';
+      return renderBodyCell(colKey,
+        <input type="datetime-local" value={localStr}
+          onChange={(e) => {
+            const v2 = e.target.value;
+            handleEditMetadata(item.id, f.name, v2 ? new Date(v2).toISOString() : null);
+          }}
+          className="bg-transparent text-[10px] text-zinc-300 font-mono focus:outline-none focus:bg-[#121215] focus:border-b focus:border-blue-500 [color-scheme:dark] w-full min-w-[140px]" />,
         '', cellBg
       );
     }

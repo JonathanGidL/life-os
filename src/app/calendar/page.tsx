@@ -239,6 +239,13 @@ export default function CalendarPage() {
     setIsDetailOpen(true);
   };
 
+  useEffect(() => {
+    if (selectedEvent && !items.find((i) => i.id === selectedEvent.id)) {
+      setSelectedEvent(null);
+      setIsDetailOpen(false);
+    }
+  }, [items, selectedEvent]);
+
   const goPrev = () => {
     if (!baseDate) return;
     const d = new Date(baseDate);

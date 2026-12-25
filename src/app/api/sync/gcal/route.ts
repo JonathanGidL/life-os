@@ -106,10 +106,36 @@ export async function GET(req: NextRequest) {
           .from('items').select('id, updated_at').eq('gcal_event_id', event.id).maybeSingle();
 
         if (existing) {
-          await supabase.from('items').update(itemData).eq('id', existing.id);
+          // event sudah ada → jangan sentuh category/status/metadata/priority
+          const updateData: any = {
+            title: event.summary || 'Untitled Event',
+            start_time: event.start?.dateTime || event.start?.date,
+            end_time: event.end?.dateTime || event.end?.date,
+            is_all_day: !event.start?.dateTime,
+            gcal_calendar_id: calId,
+            updated_at: event.updated || new Date().toISOString(),
+          };
+          if (parsedRec) updateData.recurrence = parsedRec;
+          await supabase.from('items').update(updateData).eq('id', existing.id);
           updateCount++;
         } else {
-          await supabase.from('items').insert([itemData]);
+          const insertData: any = {
+            title: event.summary || 'Untitled Event',
+            type: 'event',
+            category: 'GCAL',
+            status: 'Not Started',
+            priority: 'Medium',
+            start_time: event.start?.dateTime || event.start?.date,
+            end_time: event.end?.dateTime || event.end?.date,
+            is_all_day: !event.start?.dateTime,
+            gcal_event_id: event.id,
+            gcal_calendar_id: calId,
+            notion_id: notionId,
+            metadata: {},
+            updated_at: event.updated || new Date().toISOString(),
+          };
+          if (parsedRec) insertData.recurrence = parsedRec;
+          await supabase.from('items').insert([insertData]);
           newCount++;
         }
       }

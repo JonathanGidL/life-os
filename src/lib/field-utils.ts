@@ -126,7 +126,9 @@ export function inferFieldMeta(name: string, values: any[]): Partial<Field> {
   if (/url|link/i.test(name)) return { type: 'url' };
   if (/email/i.test(name)) return { type: 'email' };
   if (/phone|telp|hp/i.test(name)) return { type: 'phone' };
-  if (/^(date|tanggal|deadline)$/i.test(name)) return { type: 'date' };
+  if (/(date|tanggal|deadline|reminder|due|scheduled|when)/i.test(name)) {
+    return { type: 'datetime' as any };
+  }
 
   return { type: 'text' };
 }

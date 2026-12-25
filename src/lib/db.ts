@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4      } from 'uuid';
 
 export interface RecurrenceRule {
   frequency: 'day' | 'week' | 'month' | 'year';
@@ -45,9 +45,9 @@ export interface Field {
   id: string;
   categoryName: string;
   name: string;
-  type:
-    | 'text' | 'long_text' | 'number' | 'select' | 'multi_select'
-    | 'status' | 'date' | 'checkbox' | 'url' | 'email' | 'phone' | 'formula';
+  type: 'text' | 'long_text' | 'number' | 'select' | 'multi_select'
+        | 'status' | 'date' | 'datetime' | 'checkbox' | 'url' | 'email'
+        | 'phone' | 'formula';
   options?: string[];
   optionColors?: Record<string, string>;
   formulaType?: 'days_left' | 'grade' | 'custom';
