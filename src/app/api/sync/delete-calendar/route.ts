@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
-import { getGoogleAuthClient } from '@/lib/google-auth';
+import { getGoogleAuthClient, hasGoogleToken } from '@/lib/google-auth';
 
 export async function POST(req: NextRequest) {
   try {
     const res = new NextResponse();
     const oauth2Client = await getGoogleAuthClient(req, res);
 
-    if (!req.cookies.get('gcal_access_token') && !req.cookies.get('gcal_refresh_token')) {
-      return NextResponse.json({ error: 'Belum login Google' }, { status: 401 });
+    if (!(await hasGoogleToken(req))) {
+      return NextResponse.json({ error: 'Belum login Google — Hubungkan di Settings' }, { status: 401 });
     }
 
     const { calendarId } = await req.json();

@@ -168,20 +168,26 @@ export default function AddEventModal({
 
     if (isEdit && editItem) {
       await db.items.update(editItem.id, payload);
-      if (isEvent && start_time && !editItem.gcal_event_id) {
-        // push ke GCal kalau belum punya gcal_event_id
+      if (isEvent && start_time) {
         const cat = await db.categories.where('name').equals(finalCategory).first();
         const gcalId = cat?.gcalId || 'primary';
         try {
           const res = await fetch('/api/sync/push-event', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, start_time, end_time, description: notes, calendarId: gcalId, isAllDay }),
+            body: JSON.stringify({
+              title, start_time, end_time,
+              description: notes, calendarId: gcalId, isAllDay,
+              gcalEventId: editItem.gcal_event_id || undefined,
+            }),
           });
           const data = await res.json();
           if (data.success && data.gcalEventId) {
-            await db.items.update(editItem.id, { gcal_event_id: data.gcalEventId, gcal_calendar_id: gcalId });
+            await db.items.update(editItem.id, {
+              gcal_event_id: data.gcalEventId,
+              gcal_calendar_id: gcalId,
+            });
           }
-        } catch {}
+        } catch (err) { console.error('[GCal] push edit failed:', err); }
       }
     } else {
       const newItem = {

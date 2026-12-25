@@ -3,6 +3,8 @@ import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import RealtimeSync from '@/components/RealtimeSync';
 import SearchPalette from '@/components/SearchPalette';
+import GoogleAutoSync from "@/components/GoogleAutoSync";
+import GCalOutboxWorker from "@/components/GCalOutboxWorker";
 
 // Load font
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -65,6 +67,8 @@ export default function RootLayout({
         </div>
 
         <RealtimeSync/>
+        <GCalOutboxWorker/>
+        <GoogleAutoSync/>
         <SearchPalette/>
         {children}
         

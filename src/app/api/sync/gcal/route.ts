@@ -1,94 +1,137 @@
 import { connection, NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
 import { createClient } from '@supabase/supabase-js';
-import { getGoogleAuthClient } from '@/lib/google-auth';
+import { getGoogleAuthClient, hasGoogleToken } from '@/lib/google-auth';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
+function parseRRule(rrules: (string[] | null | undefined)): any {
+  if (!rrules || rrules.length === 0) return null;
+  const rrule = rrules.find((r) => r.startsWith('RRULE:'));
+  if (!rrule) return null;
+  const parts: Record<string, string> = {};
+  rrule.slice(6).split(';').forEach((p) => {
+    const [k, v] = p.split('=');
+    if (k && v) parts[k] = v;
+  });
+  const freqMap: Record<string, string> = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' };
+  const rule: any = {
+    frequency: freqMap[parts.FREQ] || 'week',
+    interval: parseInt(parts.INTERVAL || '1', 10),
+  };
+  if (parts.BYDAY) {
+    rule.byWeekday = parts.BYDAY.split(',').map((d) => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].indexOf(d));
+  }
+  if (parts.COUNT) rule.ends = { type: 'after', count: parseInt(parts.COUNT, 10) };
+  if (parts.UNTIL) rule.ends = { type: 'on', date: parts.UNTIL };
+  return rule;
+}
+
 export async function GET(req: NextRequest) {
   await connection();
   try {
     const res = new NextResponse();
-    const oauth2Client = await getGoogleAuthClient(req, res);
-
-    const accessToken = req.cookies.get('gcal_access_token')?.value;
-    const refreshToken = req.cookies.get('gcal_refresh_token')?.value;
-    const { data: dbTok } = await supabase.from('gcal_tokens').select('refresh_token').eq('id', '1').maybeSingle();
-    if (!accessToken && !refreshToken && !dbTok?.refresh_token) {
-      return NextResponse.json({ error: 'Belum login Google — klik Hubungkan di Settings' }, { status: 401 });
+    if (!(await hasGoogleToken(req))) {
+      return NextResponse.json({ error: 'Belum login Google' }, { status: 401 });
     }
-
+    const oauth2Client = await getGoogleAuthClient(req, res);
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
 
-    // Tarik event 1 bulan ke belakang & 2 bulan ke depan
+    // Daftar kalender yang mau ditarik: primary + semua gcal_id category
+    const { data: cats } = await supabase.from('categories').select('gcal_id').not('gcal_id', 'is', null);
+    const calIds: string[] = ['primary'];
+    for (const c of cats || []) if (c.gcal_id) calIds.push(c.gcal_id);
+
     const timeMin = new Date(); timeMin.setMonth(timeMin.getMonth() - 1);
     const timeMax = new Date(); timeMax.setMonth(timeMax.getMonth() + 2);
 
-    const response = await calendar.events.list({
-      calendarId: 'primary',
-      timeMin: timeMin.toISOString(),
-      timeMax: timeMax.toISOString(),
-      singleEvents: true,
-      orderBy: 'startTime',
-    });
+    let newCount = 0, updateCount = 0, deleteCount = 0;
 
-    const events = response.data.items || [];
-    let newCount = 0;
-    let updateCount = 0;
+    for (const calId of calIds) {
+      const { data: tok } = await supabase
+        .from('gcal_sync_tokens').select('sync_token').eq('calendar_id', calId).maybeSingle();
 
-    for (const event of events) {
-      if (!event.id) continue;
+      const params: any = {
+        calendarId: calId,
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 2500,
+      };
+      if (tok?.sync_token) params.syncToken = tok.sync_token;
+      else { params.timeMin = timeMin.toISOString(); params.timeMax = timeMax.toISOString(); }
 
-      let notionId = null;
-      if (event.description) {
-        const match = event.description.match(/\[ID:\s*([a-zA-Z0-9-]+)\]/);
-        if (match) notionId = match[1];
+      const r = await calendar.events.list(params);
+      const events = r.data.items || [];
+
+      for (const event of events) {
+        if (!event.id) continue;
+
+        // Deleted event → hapus dari items
+        if (event.status === 'cancelled') {
+          await supabase.from('items').delete().eq('gcal_event_id', event.id);
+          deleteCount++;
+          continue;
+        }
+
+        // Instance dari recurring → skip (kita simpan master-nya saja)
+        if (event.recurringEventId) continue;
+
+        let notionId = null;
+        if (event.description) {
+          const m = event.description.match(/\[ID:\s*([a-zA-Z0-9-]+)\]/);
+          if (m) notionId = m[1];
+        }
+
+        const parsedRec = parseRRule(event.recurrence);
+        const isAllDay = !event.start?.dateTime;
+
+        const itemData: any = {
+          title: event.summary || 'Untitled Event',
+          type: 'event',
+          category: 'GCAL',
+          start_time: event.start?.dateTime || event.start?.date,
+          end_time: event.end?.dateTime || event.end?.date,
+          is_all_day: isAllDay,
+          gcal_event_id: event.id,
+          gcal_calendar_id: calId,
+          notion_id: notionId,
+          updated_at: event.updated || new Date().toISOString(),
+        };
+        if (parsedRec) itemData.recurrence = parsedRec;
+
+        const { data: existing } = await supabase
+          .from('items').select('id, updated_at').eq('gcal_event_id', event.id).maybeSingle();
+
+        if (existing) {
+          await supabase.from('items').update(itemData).eq('id', existing.id);
+          updateCount++;
+        } else {
+          await supabase.from('items').insert([itemData]);
+          newCount++;
+        }
       }
 
-      const itemData = {
-        title: event.summary || 'Untitled Event',
-        type: 'event',
-        category: 'GCAL',
-        start_time: event.start?.dateTime || event.start?.date,
-        end_time: event.end?.dateTime || event.end?.date,
-        is_all_day: !event.start?.dateTime,
-        gcal_event_id: event.id,
-        notion_id: notionId,
-        updated_at: new Date().toISOString(),
-      };
-
-      const { data: existing } = await supabase
-        .from('items')
-        .select('id')
-        .eq('gcal_event_id', event.id)
-        .maybeSingle();
-
-      if (existing) {
-        await supabase.from('items').update(itemData).eq('id', existing.id);
-        updateCount++;
-      } else {
-        await supabase.from('items').insert([itemData]);
-        newCount++;
+      if (r.data.nextSyncToken) {
+        await supabase.from('gcal_sync_tokens').upsert({
+          calendar_id: calId,
+          sync_token: r.data.nextSyncToken,
+          updated_at: new Date().toISOString(),
+        });
       }
     }
 
-    const jsonResponse = NextResponse.json({ 
-      success: true, 
-      message: `Sync selesai. ${newCount} event baru, ${updateCount} event di-update.` 
+    const jsonResponse = NextResponse.json({
+      success: true,
+      message: `Sync selesai. +${newCount} baru, ↻${updateCount} update, ✗${deleteCount} hapus.`,
     });
-
-    // Salin cookie baru
-    res.cookies.getAll().forEach(cookie => {
-      jsonResponse.cookies.set(cookie.name, cookie.value, cookie);
-    });
-
+    res.cookies.getAll().forEach((c) => jsonResponse.cookies.set(c.name, c.value, c));
     return jsonResponse;
 
   } catch (error: any) {
-    console.error("GCal Sync Error:", error);
+    console.error('GCal Sync Error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

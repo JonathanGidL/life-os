@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { v4 as uuidv4 } from 'uuid';
 
 export interface RecurrenceRule {
   frequency: 'day' | 'week' | 'month' | 'year';
@@ -85,12 +86,20 @@ const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-gcal', name: 'GCAL', color: '#A78BFA', created_at: new Date().toISOString() },
 ];
 
+export interface GCalOutboxItem {
+  id: string;
+  action: 'create' | 'push' | 'delete';
+  itemId: string;
+  createdAt: string;
+}
+
 export class LifeOSDatabase extends Dexie {
   items!: Table<Item, string>;
   categories!: Table<Category, string>;
   fields!: Table<Field, string>;
   noteLabels!: Table<NoteLabel, string>;
   taskLabels!: Table<TaskLabel, string>;
+  gcalOutbox!: Table<GCalOutboxItem, string>;
 
   constructor() {
     super('LifeOSDatabase');
@@ -131,6 +140,15 @@ export class LifeOSDatabase extends Dexie {
       fields: 'id, categoryName',
       noteLabels: 'id, name',
       taskLabels: 'id, name',
+    });
+
+    this.version(5).stores({
+      items: 'id, type, category, status, start_time, notion_id, gcal_event_id',
+      categories: 'id, name',
+      fields: 'id, categoryName',
+      noteLabels: 'id, name',
+      taskLabels: 'id, name',
+      gcalOutbox: 'id, itemId',
     });
 
     this.on('populate', () => {
@@ -178,6 +196,15 @@ db.version(4).stores({
   taskLabels: 'id, name',
 });
 
+db.version(5).stores({
+  items: 'id, type, category, status, start_time, notion_id, gcal_event_id',
+  categories: 'id, name',
+  fields: 'id, categoryName',
+  noteLabels: 'id, name',
+  taskLabels: 'id, name',
+  gcalOutbox: 'id, itemId',
+});
+
 // ===== Auto-stamp updated_at supaya sync antar device bekerja =====
 function attachUpdatedAtHooks(tbl: any) {
   tbl.hook('creating', (_pk: any, obj: any) => {
@@ -195,6 +222,39 @@ attachUpdatedAtHooks(db.taskLabels);
 
 db.on('populate', () => {
   db.categories.bulkAdd(DEFAULT_CATEGORIES);
+});
+
+// ===== GCal outbox hooks =====
+const GCal_WATCH = ['title', 'start_time', 'end_time', 'is_all_day', 'recurrence', 'category', 'status', 'deleted_at'];
+const GCal_IGNORE = ['gcal_event_id', 'gcal_calendar_id', 'updated_at', 'sync_status'];
+
+function enqueueOutbox(action: 'create' | 'push' | 'delete', itemId: string) {
+  setTimeout(() => {
+    db.gcalOutbox.add({ id: uuidv4(), action, itemId, createdAt: new Date().toISOString() }).catch(() => {});
+  }, 0);
+}
+
+db.items.hook('creating', (_pk, obj) => {
+  if (obj.type !== 'event' || !obj.start_time) return;
+  enqueueOutbox('create', obj.id);
+});
+
+db.items.hook('updating', (mods, _primKey, obj) => {
+  if (obj.type !== 'event') return;
+  // kalau hanya field ignore → skip (mencegah loop setelah push)
+  const keys = typeof mods === 'object' && mods ? Object.keys(mods) : [];
+  if (keys.length > 0 && keys.every((k) => GCal_IGNORE.includes(k))) return;
+
+  const hasWatch = keys.some((k) => GCal_WATCH.includes(k));
+  if (!hasWatch) return;
+
+  if (keys.includes('deleted_at') && (mods as any).deleted_at) {
+    if (obj.gcal_event_id) enqueueOutbox('delete', obj.id);
+    return;
+  }
+
+  // kalau item sudah punya gcal_event_id → push (patch); kalau belum → create
+  enqueueOutbox(obj.gcal_event_id ? 'push' : 'create', obj.id);
 });
 
 export async function ensureDefaultCategories() {

@@ -404,6 +404,7 @@ export default function CategoryTableView({ category }: { category: string }) {
   };
 
   const handleEditTitle = async (id: string, newTitle: string) => {
+    const item = items.find((i) => i.id === id);
     await db.items.update(id, { title: newTitle, updated_at: new Date().toISOString(), sync_status: 'pending' });
     syncFromCloud();
   };
@@ -451,13 +452,6 @@ export default function CategoryTableView({ category }: { category: string }) {
 
   const handleDeleteRow = async (id: string) => {
     if (!confirm('Hapus baris ini?')) return;
-    const item = items.find((i) => i.id === id);
-    if (item?.gcal_event_id) {
-      fetch('/api/sync/delete-event', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId: item.gcal_event_id, calendarId: item.gcal_calendar_id }),
-      }).catch(() => {});
-    }
     await softDeleteItem(id);
   };
 
