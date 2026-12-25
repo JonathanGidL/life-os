@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import Link from 'next/link';
-import { LayoutDashboard, Calendar as CalendarNav, KanbanSquare, FileText, Settings, CheckSquare } from 'lucide-react';
+import { LayoutDashboard, Calendar as CalendarNav, KanbanSquare, FileText, Settings, CheckSquare, FolderOpen } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import SyncStatusIndicator from '../SyncStatusIndicator';
 
@@ -17,7 +17,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-    { name: 'Tasks', href: '/tasks', icon: CheckSquare }, // 🔥 perlu import CheckSquare dari lucide
+    { name: 'Tasks', href: '/tasks', icon: CheckSquare },
+    { name: 'Projects', href: '/projects', icon: FolderOpen },
     { name: 'Calendar', href: '/calendar', icon: CalendarNav },
     { name: 'Board', href: '/board', icon: KanbanSquare },
     { name: 'Notes', href: '/notes', icon: FileText },

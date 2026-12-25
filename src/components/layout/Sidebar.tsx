@@ -24,11 +24,11 @@ export default function Sidebar() {
   const navItems = [
     { name: 'Dashboard', href: '/', icon: LayoutDashboard },
     { name: 'Calendar', href: '/calendar', icon: Calendar },
-    { name: 'Kanban Board', href: '/board', icon: KanbanSquare },
     { name: 'Tasks', href: '/tasks', icon: CheckSquare },
+    { name: 'Projects', href: '/projects', icon: FolderOpen },
+    { name: 'Kanban Board', href: '/board', icon: KanbanSquare },
     { name: 'Notes', href: '/notes', icon: FileText },
     { name: 'Settings', href: '/settings', icon: Settings },
-    { name: 'Projects', href: '/projects', icon: FolderOpen },
   ];
 
   return (
