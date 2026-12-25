@@ -207,6 +207,16 @@ export default function Dashboard() {
     syncFromCloud();
   };
 
+  const toggleTaskDone = async (task: Item) => {
+    const isDone = task.status?.toLowerCase().includes('done') || task.status?.toLowerCase().includes('selesai');
+    await db.items.update(task.id, {
+      status: isDone ? 'Not Started' : 'Done',
+      updated_at: new Date().toISOString(),
+      sync_status: 'pending',
+    });
+    syncFromCloud();
+  };
+
   return (
     <AppLayout>
       <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-10">
@@ -601,7 +611,10 @@ export default function Dashboard() {
                     <div key={project.id} className="md:col-span-2 p-3 rounded-xl bg-[#121215] border border-blue-500/30">
                       <div className="flex items-center gap-2 mb-2">
                         <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">PROJECT</span>
-                        <p className="text-sm font-semibold text-white truncate">{project.title}</p>
+                        <p
+                          className="text-sm font-semibold text-white truncate cursor-pointer hover:text-blue-300 transition-colors"
+                          onClick={() => { setEditingItem(project); setModalMode('task'); setIsModalOpen(true); }}
+                        >{project.title}</p>
                         <span className="ml-auto text-[10px] font-mono text-zinc-500">{kids.length}</span>
                       </div>
                       {kids.length === 0 ? (
@@ -612,7 +625,9 @@ export default function Dashboard() {
                             const kd = k.status?.toLowerCase().includes('done') || k.status?.toLowerCase().includes('selesai');
                             return (
                               <div key={k.id} onClick={() => { setEditingItem(k); setModalMode('task'); setIsModalOpen(true); }} className="flex items-center gap-2 py-0.5 cursor-pointer hover:text-white">
-                                {kd ? <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Square className="w-3.5 h-3.5 text-zinc-500 shrink-0" />}
+                                <button className="shrink-0" onClick={(e) => { e.stopPropagation(); toggleTaskDone(k); }}>
+                                  {kd ? <CheckSquare className="w-3.5 h-3.5 text-emerald-400" /> : <Square className="w-3.5 h-3.5 text-zinc-500" />}
+                                </button>
                                 <span className={`text-xs ${kd ? 'line-through text-zinc-500' : 'text-zinc-300'}`}>{k.title}</span>
                                 {k.metadata?.due_time && <span className="text-[9px] font-mono text-rose-300">due {k.metadata.due_time}</span>}
                                 {k.metadata?.todo_time && <span className="text-[9px] font-mono text-blue-300">@ {k.metadata.todo_time}</span>}
@@ -637,7 +652,10 @@ export default function Dashboard() {
                       className="cursor-pointer p-3 rounded-xl bg-[#18181C] border border-dashed border-[#3A4150] hover:border-zinc-500 transition-colors flex flex-col gap-2"
                     >
                       <div className="flex items-start gap-3">
-                        <button className="mt-0.5 shrink-0">
+                        <button
+                          className="mt-0.5 shrink-0"
+                          onClick={(e) => { e.stopPropagation(); toggleTaskDone(task); }}
+                        >
                           {done ? <CheckSquare className="w-4 h-4 text-emerald-400" /> : <Square className="w-4 h-4 text-zinc-500" />}
                         </button>
                         <div className="flex-1 min-w-0">
@@ -688,7 +706,9 @@ export default function Dashboard() {
                             const sd = sub.status?.toLowerCase().includes('done') || sub.status?.toLowerCase().includes('selesai');
                             return (
                               <div key={sub.id} className="flex items-center gap-2 text-[11px]">
-                                {sd ? <CheckSquare className="w-3 h-3 text-emerald-400 shrink-0" /> : <Square className="w-3 h-3 text-zinc-500 shrink-0" />}
+                                <button className="shrink-0" onClick={(e) => { e.stopPropagation(); toggleTaskDone(sub); }}>
+                                  {sd ? <CheckSquare className="w-3 h-3 text-emerald-400" /> : <Square className="w-3 h-3 text-zinc-500" />}
+                                </button>
                                 <span className={sd ? 'line-through text-zinc-500' : 'text-zinc-400'}>{sub.title}</span>
                               </div>
                             );

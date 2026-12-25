@@ -84,6 +84,12 @@ export default function AddEventModal({
     if (isOpen && !editItem && !category && options.length > 0) setCategory(options[0]);
   }, [isOpen, editItem, category, options]);
 
+  useEffect(() => {
+    if (isOpen) document.body.dataset.modalOpen = 'true';
+    else delete document.body.dataset.modalOpen;
+    return () => { delete document.body.dataset.modalOpen; };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {

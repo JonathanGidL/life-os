@@ -53,6 +53,23 @@ export async function getGoogleAuthClient(req: NextRequest, res: NextResponse) {
     expiry_date: expiryDate ? parseInt(expiryDate) : undefined,
   });
 
+  const needsRefresh = !accessToken || (expiryDate && parseInt(expiryDate) < Date.now());
+  if (needsRefresh && refreshToken) {
+    try {
+      const { credentials } = await oauth2Client.refreshAccessToken();
+      oauth2Client.setCredentials(credentials);
+      // Simpan token baru ke cookie + Supabase
+      if (credentials.access_token) {
+        res.cookies.set('gcal_access_token', credentials.access_token, { httpOnly: true, maxAge: 3600 });
+      }
+      await saveTokensToSupabase(credentials);
+    } catch (err) {
+      console.error('[gcal] refresh failed:', err);
+      throw new Error('Refresh token invalid — perlu login ulang Google');
+    }
+  }
+
+
   oauth2Client.on('tokens', async (tokens) => {
     if (tokens.access_token) {
       res.cookies.set('gcal_access_token', tokens.access_token, {

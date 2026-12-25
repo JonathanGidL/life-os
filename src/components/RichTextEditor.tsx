@@ -60,20 +60,58 @@ export default function RichTextEditor({ content, onChange }: { content: string;
 
   const addImage = () => {
     if (!editor) return;
-    const url = prompt('URL gambar:');
-    if (url) editor.chain().focus().setImage({ src: url }).run();
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+    modal.innerHTML = `
+      <div style="background:#121215;border:1px solid #27272A;border-radius:1rem;padding:1.25rem;max-width:400px;width:100%;">
+        <h3 style="color:#fff;margin-bottom:0.75rem;font-weight:600;">Tambah Gambar</h3>
+        <input id="imgUrl" type="text" placeholder="https://..." style="width:100%;background:#18181C;border:1px solid #27272A;border-radius:0.75rem;padding:0.5rem;color:#fff;margin-bottom:0.75rem;font-size:0.875rem;">
+        <div style="text-align:center;color:#71717a;font-size:0.75rem;margin:0.5rem 0;">— atau —</div>
+        <input id="imgFile" type="file" accept="image/*" style="width:100%;color:#a1a1aa;font-size:0.75rem;margin-bottom:0.75rem;">
+        <div style="display:flex;gap:0.5rem;">
+          <button id="imgCancel" style="flex:1;background:#18181C;border:1px solid #27272A;color:#a1a1aa;padding:0.5rem;border-radius:0.75rem;">Batal</button>
+          <button id="imgOk" style="flex:1;background:#2563eb;border:none;color:#fff;padding:0.5rem;border-radius:0.75rem;font-weight:600;">Insert</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const cleanup = () => modal.remove();
+    modal.querySelector('#imgCancel')?.addEventListener('click', cleanup);
+    modal.querySelector('#imgOk')?.addEventListener('click', async () => {
+      const url = (modal.querySelector('#imgUrl') as HTMLInputElement).value.trim();
+      const fileInput = modal.querySelector('#imgFile') as HTMLInputElement;
+      if (url) {
+        editor.chain().focus().setImage({ src: url }).run();
+      } else if (fileInput.files?.[0]) {
+        const file = fileInput.files[0];
+        const reader = new FileReader();
+        reader.onload = () => {
+          editor.chain().focus().setImage({ src: reader.result as string }).run();
+        };
+        reader.readAsDataURL(file);
+      }
+      cleanup();
+    });
   };
 
   const setLink = () => {
     if (!editor) return;
     const prev = editor.getAttributes('link').href as string | undefined;
+    const sel = editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to);
+    const initialText = sel || prev || '';
+
     const url = prompt('URL:', prev || 'https://');
     if (url === null) return;
     if (url === '') {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
       return;
     }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    // Kalau tidak ada text yang dipilih → tambahkan teks yang jadi link
+    if (!sel) {
+      editor.chain().focus().insertContent(`<a href="${url}">${url}</a>`).run();
+    } else {
+      editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    }
   };
 
   useEffect(() => {

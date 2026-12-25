@@ -78,7 +78,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <div
-        className="lg:hidden fixed left-3 z-40"
+        className="lg:hidden fixed left-3 z-30 sync-status-mobile"
         style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
         <SyncStatusIndicator compact />

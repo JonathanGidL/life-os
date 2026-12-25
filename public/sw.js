@@ -1,5 +1,5 @@
 // Naikkan versi ini setiap kali kamu update aplikasi (v3, v4, dst)
-const CACHE_NAME = 'orbit-cache-v3'; 
+const CACHE_NAME = 'orbit-cache-v4'; 
 
 const ASSETS_TO_CACHE = [
   '/',

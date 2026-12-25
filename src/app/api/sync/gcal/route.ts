@@ -14,8 +14,11 @@ export async function GET(req: NextRequest) {
     const res = new NextResponse();
     const oauth2Client = await getGoogleAuthClient(req, res);
 
-    if (!req.cookies.get('gcal_access_token') && !req.cookies.get('gcal_refresh_token')) {
-      return NextResponse.json({ error: 'Belum login Google' }, { status: 401 });
+    const accessToken = req.cookies.get('gcal_access_token')?.value;
+    const refreshToken = req.cookies.get('gcal_refresh_token')?.value;
+    const { data: dbTok } = await supabase.from('gcal_tokens').select('refresh_token').eq('id', '1').maybeSingle();
+    if (!accessToken && !refreshToken && !dbTok?.refresh_token) {
+      return NextResponse.json({ error: 'Belum login Google — klik Hubungkan di Settings' }, { status: 401 });
     }
 
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });

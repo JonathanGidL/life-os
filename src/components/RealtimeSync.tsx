@@ -27,3 +27,7 @@ export default function RealtimeSync() {
   }, []);
   return null;
 }
+
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  window.location.reload();
+});

@@ -5,17 +5,13 @@ import { requestNotificationPermission, checkAndShowNotifications } from '@/lib/
 
 export default function NotificationManager() {
   useEffect(() => {
-    // Minta izin notifikasi saat aplikasi pertama kali dibuka
-    requestNotificationPermission().then(granted => {
+    requestNotificationPermission().then((granted) => {
       if (granted) {
-        // Cek setiap 1 menit (60000 ms)
-        const interval = setInterval(() => {
-          checkAndShowNotifications();
-        }, 60000);
-        return () => clearInterval(interval);
+        checkAndShowNotifications();
+        const iv = setInterval(checkAndShowNotifications, 30000); // tiap 30s
+        return () => clearInterval(iv);
       }
     });
   }, []);
-
   return null; // Komponen ini nggak nampilin UI apa-apa
 }

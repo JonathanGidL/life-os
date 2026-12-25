@@ -13,42 +13,30 @@ export async function requestNotificationPermission() {
 export async function checkAndShowNotifications() {
   if (Notification.permission !== 'granted') return;
 
-  // 1. Ambil semua event hari ini
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  // Ambil item yang punya reminder
+  const items = await db.items.filter((i) => !i.deleted_at && !!i.metadata?.reminder).toArray();
+  const now = Date.now();
 
-  const rawItems = await db.items.filter((i) => !i.deleted_at).toArray();
-  const events = expandAllRecurrences(rawItems, today, tomorrow).filter((item) => {
-    if (!item.start_time) return false;
-    const d = new Date(item.start_time);
-    return d >= today && d < tomorrow;
-  });
+  for (const item of items) {
+    const reminderTime = new Date(item.metadata.reminder).getTime();
+    const diffMinutes = (reminderTime - now) / (1000 * 60);
 
-  const now = new Date().getTime();
+    // Fire kalau: reminder time sudah dekat (≤ 5 menit) dan belum pernah di-notif
+    const alreadyShown = sessionStorage.getItem(`notified-${item.id}`);
+    if (diffMinutes <= 5 && diffMinutes >= -60 && !alreadyShown) {
+      sessionStorage.setItem(`notified-${item.id}`, '1');
 
-  // 2. Cek setiap event
-  events.forEach(event => {
-    if (!event.start_time) return;
-    
-    const eventTime = new Date(event.start_time).getTime();
-    const diffMinutes = (eventTime - now) / (1000 * 60);
-
-    // 3. Jika event akan mulai dalam 15 menit (dan belum lewat)
-    if (diffMinutes > 0 && diffMinutes <= 15) {
-      // Kirim pesan ke Service Worker untuk menampilkan notifikasi
       if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
         navigator.serviceWorker.controller.postMessage({
           type: 'SHOW_NOTIFICATION',
           payload: {
-            title: `⏰ Segera Mulai: ${event.title}`,
-            body: `Jadwal ini akan dimulai dalam ${Math.round(diffMinutes)} menit lagi (${new Date(event.start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}).`,
-            tag: `event-${event.id}`, // Tag unik agar tidak dobel
-            data: { url: '/calendar' }
-          }
+            title: `⏰ ${item.title}`,
+            body: `Reminder: ${new Date(item.metadata.reminder).toLocaleString('id-ID')}`,
+            tag: `reminder-${item.id}`,
+            data: { url: item.type === 'note' ? '/notes' : '/' },
+          },
         });
       }
     }
-  });
+  }
 }
