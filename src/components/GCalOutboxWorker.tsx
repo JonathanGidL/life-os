@@ -78,7 +78,7 @@ export default function GCalOutboxWorker() {
       }
     };
 
-    drain();
+    drain().catch((e) => console.error('[outbox] drain failed:', e));
     const iv = setInterval(drain, 8000);
     const onOnline = () => drain();
     const onSync = () => drain();

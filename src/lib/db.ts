@@ -205,6 +205,15 @@ db.version(5).stores({
   gcalOutbox: 'id, itemId',
 });
 
+db.version(6).stores({
+  items: 'id, type, category, status, start_time, notion_id, gcal_event_id',
+  categories: 'id, name',
+  fields: 'id, categoryName',
+  noteLabels: 'id, name',
+  taskLabels: 'id, name',
+  gcalOutbox: 'id, itemId, createdAt',
+});
+
 // ===== Auto-stamp updated_at supaya sync antar device bekerja =====
 function attachUpdatedAtHooks(tbl: any) {
   tbl.hook('creating', (_pk: any, obj: any) => {
