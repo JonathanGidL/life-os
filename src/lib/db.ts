@@ -244,15 +244,21 @@ function enqueueOutbox(action: 'create' | 'push' | 'delete', itemId: string) {
   }, 0);
 }
 
+const SPECIAL_GCAL_TYPES = ['birthday', 'workingLocation', 'outOfOffice', 'focusTime'];
+
 db.items.hook('creating', (_pk, obj) => {
+  if (suppressOutbox) return;
   if (obj.type !== 'event' || !obj.start_time) return;
+  if (obj.gcal_event_id) return; // sudah dari GCal → jangan dibuat ulang
   if (obj.metadata?._conflict) return;
+  if (obj.metadata?.eventType && SPECIAL_GCAL_TYPES.includes(obj.metadata.eventType)) return;
   enqueueOutbox('create', obj.id);
 });
 
 db.items.hook('updating', (mods, _primKey, obj) => {
+  if (suppressOutbox) return;
   if (obj.type !== 'event') return;
-  // kalau hanya field ignore → skip (mencegah loop setelah push)
+
   const keys = typeof mods === 'object' && mods ? Object.keys(mods) : [];
   if (keys.length > 0 && keys.every((k) => GCal_IGNORE.includes(k))) return;
 
@@ -264,9 +270,21 @@ db.items.hook('updating', (mods, _primKey, obj) => {
     return;
   }
 
-  // kalau item sudah punya gcal_event_id → push (patch); kalau belum → create
+  if (obj.metadata?.eventType && SPECIAL_GCAL_TYPES.includes(obj.metadata.eventType)) return;
+
   enqueueOutbox(obj.gcal_event_id ? 'push' : 'create', obj.id);
 });
+
+let suppressOutbox = false;
+
+export async function withOutboxSuppressed<T>(fn: () => Promise<T>): Promise<T> {
+  suppressOutbox = true;
+  try {
+    return await fn();
+  } finally {
+    suppressOutbox = false;
+  }
+}
 
 export async function ensureDefaultCategories() {
   await db.transaction('rw', db.categories, async () => {

@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { db } from './db';
+import { db, withOutboxSuppressed } from './db';
 import { v4 as uuidv4 } from 'uuid';
 
 let isSyncing = false;
@@ -43,7 +43,9 @@ async function syncSimpleTable(opts: {
     const remoteIds = new Set((remoteRows || []).map((r: any) => r.id));
     const orphans = localAll.filter((l: any) => !remoteIds.has(l.id));
     if (orphans.length > 0) {
-      await localTable.bulkDelete(orphans.map((o: any) => o.id));
+      await withOutboxSuppressed(async () => {
+        await db.items.bulkDelete(orphans.map((o: any) => o.id));
+      });
     }
   }
 
@@ -164,14 +166,18 @@ export async function syncFromCloud(forceReset = false) {
       (l: any) => !remoteIds.has(l.id) && !pendingIds.has(l.id)
     );
     if (orphans.length > 0) {
-      await db.items.bulkDelete(orphans.map((o: any) => o.id));
+      await withOutboxSuppressed(async () => {
+        await db.items.bulkDelete(orphans.map((o: any) => o.id));
+      });
     }
 
     if (cloudList.length > 0) {
       const clean = cloudList
         .filter((i: any) => !pendingIds.has(i.id))
         .map((i: any) => ({ ...i, is_all_day: i.is_all_day || false }));
-      await db.items.bulkPut(clean);
+      await withOutboxSuppressed(async () => {
+        await db.items.bulkPut(clean);
+      });
     }
 
     // ===== CATEGORIES =====
@@ -265,9 +271,13 @@ export function subscribeRealtimeSync() {
           const remote = payload.new as any;
           const local = await db.items.get(remote.id);
           if (local?.sync_status === 'pending') return;
-          await db.items.put({ ...remote, is_all_day: remote.is_all_day || false });
+          await withOutboxSuppressed(async () => {
+            await db.items.put({ ...remote, is_all_day: remote.is_all_day || false });
+          });
         } else if (payload.eventType === 'DELETE') {
-          await db.items.delete((payload.old as any).id);
+          await withOutboxSuppressed(async () => {
+            await db.items.delete((payload.old as any).id);
+          });
         }
       } catch {}
     })

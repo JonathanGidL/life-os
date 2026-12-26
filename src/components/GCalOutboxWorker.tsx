@@ -35,6 +35,12 @@ export default function GCalOutboxWorker() {
             const calId = item.gcal_calendar_id || cat?.gcalId || 'primary';
             const isAllDay = item.is_all_day || (item.start_time || '').length === 10;
 
+            const SPECIAL_TYPES = ['birthday', 'workingLocation', 'outOfOffice', 'focusTime'];
+            if (item.metadata?.eventType && SPECIAL_TYPES.includes(item.metadata.eventType)) {
+              await db.gcalOutbox.delete(o.id);
+              continue;
+            }
+
             const payload = {
               title: item.title || 'Untitled',
               start_time: item.start_time,

@@ -20,6 +20,29 @@ function buildRRule(rec: any): string[] {
   return [`RRULE:${parts.join(';')}`];
 }
 
+function toJakartaYMD(input?: string | null): string | null {
+  if (!input) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
+  const d = new Date(input);
+  if (isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+  return y && m && day ? `${y}-${m}-${day}` : null;
+}
+
+function nextYMD(ymd: string): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function POST(req: NextRequest) {
   await connection();
   try {
@@ -30,38 +53,60 @@ export async function POST(req: NextRequest) {
     const oauth2Client = await getGoogleAuthClient(req, res);
 
     const { title, start_time, end_time, description, calendarId, gcalEventId, isAllDay, recurrence, orbitId } = await req.json();
-    if (!title || !start_time) return NextResponse.json({ error: 'Data tidak lengkap' }, { status: 400 });
+    if (!title || !start_time) {
+      return NextResponse.json({ error: 'Data tidak lengkap' }, { status: 400 });
+    }
     const baseExtended = orbitId ? { extendedProperties: { private: { orbitId } } } : {};
 
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
     const targetCalendarId = calendarId || 'primary';
 
-    const dateOnly = isAllDay || (typeof start_time === 'string' && start_time.length === 10);
+    const dateOnly =
+      !!isAllDay ||
+      (typeof start_time === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(start_time));
+
     let eventBody: any;
 
     if (dateOnly) {
-      const sd = start_time.slice(0, 10);
-      const ed0 = end_time ? end_time.slice(0, 10) : sd;
-      const edNext = new Date(ed0);
-      edNext.setDate(edNext.getDate() + 1);
+      const sd = toJakartaYMD(start_time);
+      const ed0 = toJakartaYMD(end_time) || sd;
+
+      if (!sd || !ed0) {
+        return NextResponse.json({ error: 'Tanggal start/end tidak valid' }, { status: 400 });
+      }
+
+      // All-day end.date bersifat exclusive (hari setelah hari terakhir)
+      let endYMD = nextYMD(ed0);
+      if (endYMD <= sd) endYMD = nextYMD(sd);
+
       eventBody = {
         summary: title,
         description: description || '',
-        start: { date: sd },
-        end: { date: edNext.toISOString().slice(0, 10) },
+        start: { date: sd, dateTime: null, timeZone: null },
+        end: { date: endYMD, dateTime: null, timeZone: null },
         ...baseExtended,
       };
     } else {
+      const endISO = end_time || start_time;
+
+      if (!start_time || isNaN(new Date(start_time).getTime())) {
+        return NextResponse.json({ error: 'start_time tidak valid' }, { status: 400 });
+      }
+
       eventBody = {
         summary: title,
         description: description || '',
-        start: { dateTime: start_time, timeZone: 'Asia/Jakarta' },
+        start: { dateTime: start_time, timeZone: 'Asia/Jakarta', date: null },
+        end: { dateTime: endISO, timeZone: 'Asia/Jakarta', date: null },
         ...baseExtended,
       };
     }
 
     const rrules = buildRRule(recurrence);
     if (rrules.length > 0) eventBody.recurrence = rrules;
+
+    console.log('[push-event] raw body:', { title, start_time, end_time, isAllDay, calendarId, gcalEventId });
+    console.log('[push-event] eventBody:', JSON.stringify(eventBody, null, 2));
 
     let response;
     if (gcalEventId) {

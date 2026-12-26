@@ -2,6 +2,7 @@ import { connection, NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
 import { createClient } from '@supabase/supabase-js';
 import { getGoogleAuthClient, hasGoogleToken } from '@/lib/google-auth';
+const SPECIAL_EVENT_TYPES = ['birthday', 'workingLocation', 'outOfOffice', 'focusTime', 'fromGmail'];
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -87,17 +88,22 @@ export async function GET(req: NextRequest) {
 
         const parsedRec = parseRRule(event.recurrence);
         const isAllDay = !event.start?.dateTime;
+        const eventType: string | undefined = (event as any).eventType;
+        const isSpecialType = !!eventType && SPECIAL_EVENT_TYPES.includes(eventType);
 
         // --- Lookup existing: coba gcal_event_id dulu, lalu orbitId dari extendedProperties ---
         let existing: any = null;
         const { data: byGcal } = await supabase
-          .from('items').select('id, updated_at').eq('gcal_event_id', event.id).maybeSingle();
+          .from('items')
+          .select('id, updated_at, metadata')
+          .eq('gcal_event_id', event.id)
+          .maybeSingle();
         if (byGcal) existing = byGcal;
 
         const orbitId: string | null = event.extendedProperties?.private?.orbitId || null;
         if (!existing && orbitId) {
           const { data: byOrbit } = await supabase
-            .from('items').select('id, updated_at').eq('id', orbitId).maybeSingle();
+            .from('items').select('id, updated_at, metadata').eq('id', orbitId).maybeSingle();
           if (byOrbit) {
             existing = byOrbit;
             await supabase.from('items').update({
@@ -109,7 +115,11 @@ export async function GET(req: NextRequest) {
 
         if (existing) {
           // skip kalau remote tidak lebih baru
-          if (event.updated && existing.updated_at && event.updated <= existing.updated_at) {
+          if (
+            event.updated &&
+            existing.updated_at &&
+            new Date(event.updated).getTime() <= new Date(existing.updated_at).getTime()
+          ) {
             continue;
           }
           const updateData: any = {
@@ -120,6 +130,12 @@ export async function GET(req: NextRequest) {
             gcal_calendar_id: calId,
             updated_at: event.updated || new Date().toISOString(),
           };
+          if (eventType && !(existing.metadata && (existing.metadata as any).eventType)) {
+            updateData.metadata = {
+              ...((existing.metadata as any) || {}),
+              eventType,
+            };
+          }
           if (parsedRec) updateData.recurrence = parsedRec;
           await supabase.from('items').update(updateData).eq('id', existing.id);
           updateCount++;
@@ -141,7 +157,7 @@ export async function GET(req: NextRequest) {
             gcal_event_id: event.id,
             gcal_calendar_id: calId,
             notion_id: notionId,
-            metadata: {},
+            metadata: eventType ? { eventType } : {},
             updated_at: event.updated || new Date().toISOString(),
           };
           if (parsedRec) insertData.recurrence = parsedRec;
