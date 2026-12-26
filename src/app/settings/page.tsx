@@ -305,7 +305,7 @@ export default function SettingsPage() {
               )}
             </div>
 
-            {/* Notion Sync */}
+            {/* Notion Sync
             <div className="p-4 border border-[#27272A] rounded-xl bg-[#18181C]">
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="flex-1">
@@ -365,7 +365,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               )}
-            </div>
+            </div> */}
           </section>
         </div>
       </div>
