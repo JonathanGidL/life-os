@@ -132,8 +132,12 @@ export async function syncFromCloud(forceReset = false) {
         if (!error) {
           for (const local of pendingItems as any[]) {
             const cur = await db.items.get(local.id);
+            const pushed = toUpsert.find((u: any) => u.id === local.id);
             if (cur && (cur as any).sync_status === 'pending') {
-              await db.items.update(local.id, { sync_status: undefined } as any);
+              if ((cur as any).gcal_event_id === pushed?.gcal_event_id) {
+                await db.items.update(local.id, { sync_status: undefined } as any);
+              }
+              // else: biarkan pending — worker baru saja set gcal_event_id
             }
           }
           for (const d of duplicates) {

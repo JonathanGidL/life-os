@@ -219,6 +219,7 @@ attachUpdatedAtHooks(db.categories);
 attachUpdatedAtHooks(db.fields);
 attachUpdatedAtHooks(db.noteLabels);
 attachUpdatedAtHooks(db.taskLabels);
+attachUpdatedAtHooks(db.items);
 
 db.on('populate', () => {
   db.categories.bulkAdd(DEFAULT_CATEGORIES);
@@ -236,6 +237,7 @@ function enqueueOutbox(action: 'create' | 'push' | 'delete', itemId: string) {
 
 db.items.hook('creating', (_pk, obj) => {
   if (obj.type !== 'event' || !obj.start_time) return;
+  if (obj.metadata?._conflict) return;
   enqueueOutbox('create', obj.id);
 });
 

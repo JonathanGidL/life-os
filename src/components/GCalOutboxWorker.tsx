@@ -1,30 +1,24 @@
 'use client';
 import { useEffect } from 'react';
 import { db } from '@/lib/db';
+import { syncFromCloud } from '@/lib/sync';   // <-- tambah
 
 export default function GCalOutboxWorker() {
   useEffect(() => {
     let running = false;
-
     const drain = async () => {
       if (running) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       running = true;
-
       try {
         const queue = await db.gcalOutbox.orderBy('createdAt').limit(20).toArray();
         for (const o of queue) {
           try {
             const item = await db.items.get(o.itemId);
-
             if (!item) { await db.gcalOutbox.delete(o.id); continue; }
-
-            // Skip kalau item sudah dihapus keras
             if (item.deleted_at && o.action !== 'delete') {
-              await db.gcalOutbox.delete(o.id);
-              continue;
+              await db.gcalOutbox.delete(o.id); continue;
             }
-
             if (o.action === 'delete') {
               if (item.gcal_event_id) {
                 await fetch('/api/sync/delete-event', {
@@ -37,7 +31,6 @@ export default function GCalOutboxWorker() {
               continue;
             }
 
-            // create/push — siapkan payload
             const cat = await db.categories.where('name').equals(item.category || '').first();
             const calId = item.gcal_calendar_id || cat?.gcalId || 'primary';
             const isAllDay = item.is_all_day || (item.start_time || '').length === 10;
@@ -51,6 +44,7 @@ export default function GCalOutboxWorker() {
               gcalEventId: o.action === 'push' ? item.gcal_event_id : undefined,
               isAllDay,
               recurrence: item.recurrence || null,
+              orbitId: item.id,                       // <-- tambah
             };
 
             if (!payload.start_time) { await db.gcalOutbox.delete(o.id); continue; }
@@ -61,20 +55,22 @@ export default function GCalOutboxWorker() {
               body: JSON.stringify(payload),
             });
             const data = await res.json();
-            if (!data.success) { break; } // berhenti, coba lagi nanti
+            if (!data.success) { break; }
 
             if (data.gcalEventId && data.gcalEventId !== item.gcal_event_id) {
-              // update local ID (hook ignore field ini → tidak re-trigger)
               await db.items.update(item.id, {
                 gcal_event_id: data.gcalEventId,
                 gcal_calendar_id: calId,
+                sync_status: 'pending',            // <-- FIX utama
+                updated_at: new Date().toISOString(),
               });
+              syncFromCloud();                     // <-- trigger push balik
             }
 
             await db.gcalOutbox.delete(o.id);
           } catch (e) {
             console.error('[outbox] error:', e);
-            break; // stop loop, coba lagi di interval berikutnya
+            break;
           }
         }
       } finally {
@@ -94,6 +90,5 @@ export default function GCalOutboxWorker() {
       window.removeEventListener('orbit:sync', onSync);
     };
   }, []);
-
   return null;
 }

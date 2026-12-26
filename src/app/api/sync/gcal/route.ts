@@ -88,30 +88,35 @@ export async function GET(req: NextRequest) {
         const parsedRec = parseRRule(event.recurrence);
         const isAllDay = !event.start?.dateTime;
 
-        const itemData: any = {
-          title: event.summary || 'Untitled Event',
-          type: 'event',
-          category: 'GCAL',
-          start_time: event.start?.dateTime || event.start?.date,
-          end_time: event.end?.dateTime || event.end?.date,
-          is_all_day: isAllDay,
-          gcal_event_id: event.id,
-          gcal_calendar_id: calId,
-          notion_id: notionId,
-          updated_at: event.updated || new Date().toISOString(),
-        };
-        if (parsedRec) itemData.recurrence = parsedRec;
-
-        const { data: existing } = await supabase
+        // --- Lookup existing: coba gcal_event_id dulu, lalu orbitId dari extendedProperties ---
+        let existing: any = null;
+        const { data: byGcal } = await supabase
           .from('items').select('id, updated_at').eq('gcal_event_id', event.id).maybeSingle();
+        if (byGcal) existing = byGcal;
+
+        const orbitId: string | null = event.extendedProperties?.private?.orbitId || null;
+        if (!existing && orbitId) {
+          const { data: byOrbit } = await supabase
+            .from('items').select('id, updated_at').eq('id', orbitId).maybeSingle();
+          if (byOrbit) {
+            existing = byOrbit;
+            await supabase.from('items').update({
+              gcal_event_id: event.id,
+              gcal_calendar_id: calId,
+            }).eq('id', byOrbit.id);
+          }
+        }
 
         if (existing) {
-          // event sudah ada → jangan sentuh category/status/metadata/priority
+          // skip kalau remote tidak lebih baru
+          if (event.updated && existing.updated_at && event.updated <= existing.updated_at) {
+            continue;
+          }
           const updateData: any = {
             title: event.summary || 'Untitled Event',
             start_time: event.start?.dateTime || event.start?.date,
             end_time: event.end?.dateTime || event.end?.date,
-            is_all_day: !event.start?.dateTime,
+            is_all_day: isAllDay,
             gcal_calendar_id: calId,
             updated_at: event.updated || new Date().toISOString(),
           };
@@ -119,15 +124,20 @@ export async function GET(req: NextRequest) {
           await supabase.from('items').update(updateData).eq('id', existing.id);
           updateCount++;
         } else {
+          // Mapping kalender → kategori (hindari hardcode GCAL)
+          const { data: catRow } = await supabase
+            .from('categories').select('name').eq('gcal_id', calId).maybeSingle();
+          const mappedCategory = catRow?.name || 'GCAL';
+
           const insertData: any = {
             title: event.summary || 'Untitled Event',
             type: 'event',
-            category: 'GCAL',
+            category: mappedCategory,
             status: 'Not Started',
             priority: 'Medium',
             start_time: event.start?.dateTime || event.start?.date,
             end_time: event.end?.dateTime || event.end?.date,
-            is_all_day: !event.start?.dateTime,
+            is_all_day: isAllDay,
             gcal_event_id: event.id,
             gcal_calendar_id: calId,
             notion_id: notionId,

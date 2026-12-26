@@ -187,12 +187,6 @@ export default function AddEventModal({
   const handleDelete = async () => {
     if (!editItem) return;
     if (!confirm('Hapus item ini?')) return;
-    if (editItem.gcal_event_id) {
-      fetch('/api/sync/delete-event', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId: editItem.gcal_event_id, calendarId: editItem.gcal_calendar_id }),
-      }).catch(() => {});
-    }
     await softDeleteItem(editItem.id);
     onClose();
   };

@@ -29,8 +29,9 @@ export async function POST(req: NextRequest) {
     }
     const oauth2Client = await getGoogleAuthClient(req, res);
 
-    const { title, start_time, end_time, description, calendarId, gcalEventId, isAllDay, recurrence } = await req.json();
+    const { title, start_time, end_time, description, calendarId, gcalEventId, isAllDay, recurrence, orbitId } = await req.json();
     if (!title || !start_time) return NextResponse.json({ error: 'Data tidak lengkap' }, { status: 400 });
+    const baseExtended = orbitId ? { extendedProperties: { private: { orbitId } } } : {};
 
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
     const targetCalendarId = calendarId || 'primary';
@@ -48,13 +49,14 @@ export async function POST(req: NextRequest) {
         description: description || '',
         start: { date: sd },
         end: { date: edNext.toISOString().slice(0, 10) },
+        ...baseExtended,
       };
     } else {
       eventBody = {
         summary: title,
         description: description || '',
         start: { dateTime: start_time, timeZone: 'Asia/Jakarta' },
-        end: { dateTime: end_time || start_time, timeZone: 'Asia/Jakarta' },
+        ...baseExtended,
       };
     }
 
