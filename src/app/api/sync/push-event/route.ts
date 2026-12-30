@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     }
     const oauth2Client = await getGoogleAuthClient(req, res);
 
-    const { title, start_time, end_time, description, calendarId, gcalEventId, isAllDay, recurrence, orbitId } = await req.json();
+    const { title, start_time, end_time, description, calendarId, gcalEventId, oldCalendarId, isAllDay, recurrence, orbitId } = await req.json();
     if (!title || !start_time) {
       return NextResponse.json({ error: 'Data tidak lengkap' }, { status: 400 });
     }
@@ -108,21 +108,69 @@ export async function POST(req: NextRequest) {
     console.log('[push-event] raw body:', { title, start_time, end_time, isAllDay, calendarId, gcalEventId });
     console.log('[push-event] eventBody:', JSON.stringify(eventBody, null, 2));
 
-    let response;
+    let response: any;
+    let currentEventId = gcalEventId;
+
     if (gcalEventId) {
+      // 1) Pindah kalender dulu jika beda
+      if (oldCalendarId && oldCalendarId !== targetCalendarId) {
+        try {
+          const moved = await calendar.events.move({
+            calendarId: oldCalendarId,
+            eventId: gcalEventId,
+            destination: targetCalendarId,
+          });
+          if (moved.data.id) currentEventId = moved.data.id; // ID bisa berubah setelah move
+        } catch (err: any) {
+          if (err.code !== 404 && err.code !== 400) throw err;
+        }
+      }
+
+      // 2) Patch di kalender target
       try {
         response = await calendar.events.patch({
           calendarId: targetCalendarId,
-          eventId: gcalEventId,
+          eventId: currentEventId!,
           requestBody: eventBody,
         });
       } catch (err: any) {
-        if (err.code === 404) {
-          response = await calendar.events.insert({ calendarId: targetCalendarId, requestBody: eventBody });
-        } else throw err;
+        if (err.code !== 404) throw err;
+
+        // 3) Sebelum insert, cari event di kalender lama/primary
+        const searchCals = Array.from(new Set([oldCalendarId, 'primary', targetCalendarId].filter(Boolean))) as string[];
+        for (const cid of searchCals) {
+          try {
+            await calendar.events.get({ calendarId: cid, eventId: gcalEventId });
+            if (cid !== targetCalendarId) {
+              const moved = await calendar.events.move({
+                calendarId: cid,
+                eventId: gcalEventId,
+                destination: targetCalendarId,
+              });
+              if (moved.data.id) currentEventId = moved.data.id;
+            }
+            response = await calendar.events.patch({
+              calendarId: targetCalendarId,
+              eventId: currentEventId!,
+              requestBody: eventBody,
+            });
+            break;
+          } catch { /* lanjut cari di kalender lain */ }
+        }
+
+        // 4) Jika benar-benar tidak ada di mana pun baru insert
+        if (!response) {
+          response = await calendar.events.insert({
+            calendarId: targetCalendarId,
+            requestBody: eventBody,
+          });
+        }
       }
     } else {
-      response = await calendar.events.insert({ calendarId: targetCalendarId, requestBody: eventBody });
+      response = await calendar.events.insert({
+        calendarId: targetCalendarId,
+        requestBody: eventBody,
+      });
     }
 
     const jsonResponse = NextResponse.json({ success: true, gcalEventId: response.data.id });

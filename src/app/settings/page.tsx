@@ -3,10 +3,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Palette, User, Link as LinkIcon, RefreshCw, DownloadCloud, CheckCircle2,
-  Wifi, WifiOff, LogOut, Database, AlertTriangle
+  Wifi, WifiOff, LogOut
 } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { syncFromCloud } from '@/lib/sync';
+import { ensurePushSubscription } from '@/lib/notifications';
+import { db, withOutboxSuppressed } from '@/lib/db';
+import { requeueGCal } from '@/lib/gcal-requeue';
 
 type AccentPreset = 'blue' | 'purple' | 'emerald';
 
@@ -53,11 +56,15 @@ export default function SettingsPage() {
   const [activePreset, setActivePreset] = useState('blue');
   const [customColor, setCustomColor] = useState('#3b82f6');
   const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [notifStatus, setNotifStatus] = useState<'loading' | 'default' | 'granted' | 'denied' | 'unsupported'>('loading');
+  const [isEnablingNotif, setIsEnablingNotif] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [resetMsg, setResetMsg] = useState('');
 
-  const [isNotionSyncing, setIsNotionSyncing] = useState(false);
-  const [notionMsg, setNotionMsg] = useState('');
-  const [notionSummary, setNotionSummary] = useState<any>(null);
-  const [lastNotionSync, setLastNotionSync] = useState<string | null>(null);
+  // const [isNotionSyncing, setIsNotionSyncing] = useState(false);
+  // const [notionMsg, setNotionMsg] = useState('');
+  // const [notionSummary, setNotionSummary] = useState<any>(null);
+  // const [lastNotionSync, setLastNotionSync] = useState<string | null>(null);
   const [workspaceName, setWorkspaceName] = useState('Personal Workspace');
   const [tzOffset, setTzOffset] = useState<string>('+07:00');
 
@@ -79,10 +86,22 @@ export default function SettingsPage() {
       const custom = localStorage.getItem('orbit-accent-custom');
       if (custom) setCustomColor(custom);
     }
-    setLastNotionSync(localStorage.getItem('orbit-last-notion-sync'));
+    // setLastNotionSync(localStorage.getItem('orbit-last-notion-sync'));
     setWorkspaceName(localStorage.getItem('orbit-workspace-name') || 'Personal Workspace');
     setTzOffset(localStorage.getItem('orbit-tz-offset') || '+07:00');
     checkStatus();
+
+    if (typeof Notification === 'undefined') {
+      setNotifStatus('unsupported');
+    } else if (Notification.permission === 'granted') {
+      setNotifStatus('granted');
+      // coba re-subscribe diam-diam tiap buka settings
+      ensurePushSubscription().catch(() => {});
+    } else if (Notification.permission === 'denied') {
+      setNotifStatus('denied');
+    } else {
+      setNotifStatus('default');
+    }
   }, [checkStatus]);
 
   const handleConnect = () => { window.location.href = '/api/auth/google'; };
@@ -115,33 +134,93 @@ export default function SettingsPage() {
     setIsSyncing(false);
   };
 
-  const handleNotionSync = async (forceOverwrite = false) => {
-    setIsNotionSyncing(true);
-    setNotionMsg(forceOverwrite
-      ? 'Menarik data dari Notion (force overwrite)...'
-      : 'Menarik data dari Notion (smart merge — editan Orbit lebih baru akan dipertahankan)...');
-    setNotionSummary(null);
+  // const handleNotionSync = async (forceOverwrite = false) => {
+  //   setIsNotionSyncing(true);
+  //   setNotionMsg(forceOverwrite
+  //     ? 'Menarik data dari Notion (force overwrite)...'
+  //     : 'Menarik data dari Notion (smart merge — editan Orbit lebih baru akan dipertahankan)...');
+  //   setNotionSummary(null);
+  //   try {
+  //     const res = await fetch('/api/notion/sync', {
+  //       method: 'POST',
+  //       headers: { 'Content-Type': 'application/json' },
+  //       body: JSON.stringify({ forceOverwrite }),
+  //     });
+  //     const data = await res.json();
+  //     if (data.success) {
+  //       setNotionMsg('Sync Notion selesai!');
+  //       setNotionSummary(data.result);
+  //       const now = new Date().toISOString();
+  //       localStorage.setItem('orbit-last-notion-sync', now);
+  //       setLastNotionSync(now);
+  //       await syncFromCloud();
+  //     } else {
+  //       setNotionMsg(`Gagal: ${data.error}`);
+  //     }
+  //   } catch (e: any) {
+  //     setNotionMsg('Kesalahan jaringan: ' + e.message);
+  //   }
+  //   setIsNotionSyncing(false);
+  // };
+
+  const handleEnableNotifications = async () => {
+    setIsEnablingNotif(true);
     try {
-      const res = await fetch('/api/notion/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceOverwrite }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setNotionMsg('Sync Notion selesai!');
-        setNotionSummary(data.result);
-        const now = new Date().toISOString();
-        localStorage.setItem('orbit-last-notion-sync', now);
-        setLastNotionSync(now);
-        await syncFromCloud();
+      const sub = await ensurePushSubscription();
+      if (sub) {
+        setNotifStatus('granted');
+      } else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+        setNotifStatus('denied');
       } else {
-        setNotionMsg(`Gagal: ${data.error}`);
+        setNotifStatus('default');
       }
-    } catch (e: any) {
-      setNotionMsg('Kesalahan jaringan: ' + e.message);
+    } catch (e) {
+      console.error('[notif] enable error:', e);
     }
-    setIsNotionSyncing(false);
+    setIsEnablingNotif(false);
+  };
+
+  const handleResetGCal = async () => {
+    if (!confirm('Hapus semua kalender Orbit + Tasks di GCal, buat ulang, lalu sync ulang semua item? Tidak bisa dibatalkan.')) return;
+    setIsResetting(true);
+    setResetMsg('Menghapus & membuat ulang kalender...');
+    try {
+      const res = await fetch('/api/sync/reset-orbit-calendars', { method: 'POST' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Gagal reset');
+
+      await withOutboxSuppressed(async () => {
+        for (const c of data.categories || []) {
+          await db.categories.update(c.id, { gcalId: c.gcal_id, updated_at: c.updated_at });
+        }
+        for (const l of data.taskLabels || []) {
+          await db.taskLabels.update(l.id, { gcalId: l.gcal_id, updated_at: l.updated_at });
+        }
+        await db.gcalOutbox.clear();
+        const allItems = await db.items.toArray();
+        for (const it of allItems) {
+          if (it.type !== 'event' && it.type !== 'task') continue;
+          if (it.category === 'GCAL') continue;
+          const et = it.metadata?.eventType;
+          if (et && ['birthday','workingLocation','outOfOffice','focusTime','fromGmail'].includes(et)) continue;
+          await db.items.update(it.id, {
+            gcal_event_id: null,
+            gcal_calendar_id: null,
+            sync_status: 'pending',
+            updated_at: new Date().toISOString(),
+          });
+        }
+      });
+
+      await syncFromCloud();
+      const queued = await requeueGCal();
+      setResetMsg(`Reset selesai. ${queued ?? '?'} item diantrekan. Biarkan tab ini terbuka sampai outbox kosong (throttle 10 item/15s).`);
+      window.dispatchEvent(new Event('orbit:sync'));
+    } catch (e: any) {
+      setResetMsg('Gagal: ' + e.message);
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   return (
@@ -305,6 +384,97 @@ export default function SettingsPage() {
               )}
             </div>
 
+            {/* Reset Resync */}
+            <div className="p-4 border border-rose-500/30 rounded-xl bg-rose-950/10 mb-4">
+              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="flex-1">
+                  <h3 className="text-sm font-bold text-rose-300">Re-Sync Google Calendar</h3>
+                  <p className="text-xs text-zinc-400">
+                    Sync ulang semua item dari DB.
+                  </p>
+                </div>
+                {/* <button
+                  onClick={handleResetGCal}
+                  disabled={isResetting}
+                  className="flex items-center gap-2 bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                >
+                  {isResetting ? 'Memproses...' : 'Reset & Re-Sync GCal'}
+                </button> */}
+                <button
+                  onClick={async () => {
+                    const q = await requeueGCal();
+                    setResetMsg(`${q} item diantrekan ulang ke gcalOutbox.`);
+                  }}
+                  className="flex items-center gap-2 bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                >
+                  Requeue ke GCal
+                </button>
+              </div>
+              {resetMsg && (
+                <p className="text-xs text-amber-300 mt-3">{resetMsg}</p>
+              )}
+            </div>
+
+            {/* Reminder / Push Notifications */}
+            <div className="p-4 border border-[#27272A] rounded-xl bg-[#18181C] mb-4">
+              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="flex-1">
+                  <div className="flex items-center gap-3 mb-1 flex-wrap">
+                    <h3 className="text-sm font-bold text-white">Reminder Notifications</h3>
+                    {notifStatus === 'granted' && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        Aktif
+                      </span>
+                    )}
+                    {notifStatus === 'default' && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-400 border border-zinc-700">
+                        Belum aktif
+                      </span>
+                    )}
+                    {notifStatus === 'denied' && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                        Diblokir
+                      </span>
+                    )}
+                    {notifStatus === 'unsupported' && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-400 border border-zinc-700">
+                        Tidak didukung
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-400">
+                    {notifStatus === 'granted'
+                      ? 'Perangkat ini akan menerima reminder walau aplikasi ditutup.'
+                      : notifStatus === 'denied'
+                      ? 'Notifikasi diblokir. Buka pengaturan situs di browser (ikon gembok) → Notifications → Allow.'
+                      : notifStatus === 'unsupported'
+                      ? 'Browser ini tidak mendukung Web Push.'
+                      : 'Aktifkan push notification agar reminder muncul di perangkat ini.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {notifStatus === 'default' && (
+                    <button
+                      onClick={handleEnableNotifications}
+                      disabled={isEnablingNotif}
+                      className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                    >
+                      {isEnablingNotif ? 'Mengaktifkan...' : 'Aktifkan Reminder'}
+                    </button>
+                  )}
+                  {notifStatus === 'granted' && (
+                    <button
+                      onClick={handleEnableNotifications}
+                      disabled={isEnablingNotif}
+                      className="flex items-center gap-2 bg-[#121215] border border-[#27272A] hover:bg-[#27272A] text-zinc-200 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                    >
+                      {isEnablingNotif ? 'Menyegarkan...' : 'Re-subscribe'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Notion Sync
             <div className="p-4 border border-[#27272A] rounded-xl bg-[#18181C]">
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -372,3 +542,4 @@ export default function SettingsPage() {
     </AppLayout>
   );
 }
+

@@ -1,5 +1,5 @@
 // Naikkan versi ini setiap kali kamu update aplikasi (v3, v4, dst)
-const CACHE_NAME = 'orbit-cache-v4'; 
+const CACHE_NAME = 'orbit-cache-v5'; 
 
 const ASSETS_TO_CACHE = [
   '/',
@@ -32,6 +32,32 @@ self.addEventListener('activate', (event) => {
   self.clients.claim(); // Ambil kendali semua tab yang terbuka
 });
 
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch {}
+  const tag = `reminder-${data.itemId || 'x'}-${data.occurrence || ''}`;
+
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Reminder', {
+      body: data.body || '',
+      icon: '/icon-192.png',
+      badge: '/badge.png',
+      tag,
+      renotify: true,
+      requireInteraction: true,
+      silent: false,
+      vibrate: [200, 100, 200, 100, 200],
+      actions: [
+        { action: 'done', title: 'Selesai' },
+        { action: 'snooze10', title: 'Tunda 10 mnt' },
+        { action: 'open', title: 'Buka' },
+      ],
+      data: { url: data.url || '/calendar', itemId: data.itemId, tag },
+    })
+  );
+});
+
+
 self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request).catch(() => {
@@ -46,36 +72,65 @@ self.addEventListener('fetch', (event) => {
 
 // Terima pesan dari aplikasi utama untuk menampilkan notifikasi
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SHOW_NOTIFICATION') {
-    const { title, body, tag } = event.data.payload;
-    
-    self.registration.showNotification(title, {
-      body: body,
-      icon: '/icon-192x192.png',
-      badge: '/icon-192x192.png',
-      requireInteraction: true, // <--- KUNCI UTAMA: Notifikasi tidak akan hilang sampai diklik
-      tag: tag, // Mencegah notifikasi dobel untuk event yang sama
-      vibrate: [200, 100, 200], // Pola getar di HP
-      data: event.data.payload.data
-    });
+  if (event.data?.type === 'close-reminder' && event.data.tag) {
+    self.registration.getNotifications({ tag: event.data.tag })
+      .then((ns) => ns.forEach((n) => n.close()));
+  }
+
+  if (event.data?.type === 'SHOW_NOTIFICATION') {
+    const p = event.data.payload || {};
+    event.waitUntil(
+      self.registration.showNotification(p.title || 'Reminder', {
+        body: p.body || '',
+        icon: '/icon-192.png',
+        badge: '/badge.png',
+        tag: p.tag,
+        renotify: true,
+        requireInteraction: true,
+        silent: false,
+        vibrate: [200, 100, 200],
+        actions: [
+          { action: 'done', title: 'Selesai' },
+          { action: 'snooze10', title: 'Tunda 10 mnt' },
+          { action: 'open', title: 'Buka' },
+        ],
+        data: p.data || {},
+      })
+    );
+    return;
   }
 });
 
 // Saat notifikasi diklik
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close(); // Tutup notifikasi
+  const action = event.action;
+  const d = event.notification.data || {};
+  event.notification.close();
 
-  // Buka aplikasi saat notifikasi diklik
+  if (action === 'done') {
+    event.waitUntil(fetch('/api/reminders/ack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId: d.itemId }),
+    }));
+    return;
+  }
+
+  if (action === 'snooze10') {
+    event.waitUntil(fetch('/api/reminders/snooze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId: d.itemId, minutes: 10 }),
+    }));
+    return;
+  }
+
   event.waitUntil(
-    clients.matchAll({ type: 'window' }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url === '/' && 'focus' in client) {
-          return client.focus();
-        }
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+      for (const c of cs) {
+        if ('focus' in c) { c.navigate(d.url || '/calendar'); return c.focus(); }
       }
-      if (clients.openWindow) {
-        return clients.openWindow('/');
-      }
+      return clients.openWindow(d.url || '/calendar');
     })
   );
 });

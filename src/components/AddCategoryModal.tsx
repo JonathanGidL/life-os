@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { X, Plus, Loader2 } from 'lucide-react';
 import { db } from '@/lib/db';
 import { v4 as uuidv4 } from 'uuid';
+import { syncFromCloud } from '@/lib/sync';
 
 export default function AddCategoryModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [name, setName] = useState('');
@@ -15,6 +16,13 @@ export default function AddCategoryModal({ isOpen, onClose }: { isOpen: boolean;
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+
+    const all = await db.categories.toArray();
+    if (all.some((c) => c.name.toUpperCase() === name.trim().toUpperCase())) {
+      alert('Kategori dengan nama ini sudah ada.');
+      return;
+    }
+
     setIsLoading(true);
 
     let gcalId = null;
@@ -24,7 +32,7 @@ export default function AddCategoryModal({ isOpen, onClose }: { isOpen: boolean;
       const res = await fetch('/api/sync/create-calendar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryName: name.toUpperCase() })
+        body: JSON.stringify({ categoryName: name.trim().toUpperCase(), color })
       });
       
       const data = await res.json();
@@ -46,6 +54,8 @@ export default function AddCategoryModal({ isOpen, onClose }: { isOpen: boolean;
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });
+
+    await syncFromCloud();
 
     setName('');
     setIsLoading(false);

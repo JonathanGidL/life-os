@@ -5,6 +5,7 @@ import RealtimeSync from '@/components/RealtimeSync';
 import SearchPalette from '@/components/SearchPalette';
 import GoogleAutoSync from "@/components/GoogleAutoSync";
 import GCalOutboxWorker from "@/components/GCalOutboxWorker";
+import NotificationManager from "@/components/NotificationManager";
 
 // Load font
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -68,6 +69,7 @@ export default function RootLayout({
 
         <RealtimeSync/>
         <GCalOutboxWorker/>
+        <NotificationManager/>
         <GoogleAutoSync/>
         <SearchPalette/>
         {children}

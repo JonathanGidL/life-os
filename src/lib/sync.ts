@@ -43,9 +43,7 @@ async function syncSimpleTable(opts: {
     const remoteIds = new Set((remoteRows || []).map((r: any) => r.id));
     const orphans = localAll.filter((l: any) => !remoteIds.has(l.id));
     if (orphans.length > 0) {
-      await withOutboxSuppressed(async () => {
-        await db.items.bulkDelete(orphans.map((o: any) => o.id));
-      });
+      await localTable.bulkDelete(orphans.map((o: any) => o.id));
     }
   }
 
@@ -166,9 +164,7 @@ export async function syncFromCloud(forceReset = false) {
       (l: any) => !remoteIds.has(l.id) && !pendingIds.has(l.id)
     );
     if (orphans.length > 0) {
-      await withOutboxSuppressed(async () => {
-        await db.items.bulkDelete(orphans.map((o: any) => o.id));
-      });
+      await db.items.bulkDelete(orphans.map((o: any) => o.id));
     }
 
     if (cloudList.length > 0) {
@@ -185,13 +181,20 @@ export async function syncFromCloud(forceReset = false) {
       localTable: db.categories,
       remoteTable: 'categories',
       toRemote: (c: any) => ({
-        id: c.id, name: c.name, color: c.color, gcal_id: c.gcalId || null,
-        created_at: c.created_at, updated_at: c.updated_at || c.created_at || nowIso(),
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        gcal_id: c.gcalId || null,
+        created_at: c.created_at,
+        updated_at: c.updated_at || c.created_at || nowIso(),
       }),
       fromRemote: (r: any) => ({
-        id: r.id, name: r.name, color: r.color || '#3B82F6',
+        id: r.id,
+        name: r.name,
+        color: r.color || '#3B82F6',
         gcalId: r.gcal_id || undefined,
-        created_at: r.created_at || nowIso(), updated_at: r.updated_at || r.created_at,
+        created_at: r.created_at || nowIso(),
+        updated_at: r.updated_at || r.created_at,
       }),
       localUpdated: (c: any) => c.updated_at,
       remoteUpdated: (r: any) => r.updated_at,
@@ -242,12 +245,20 @@ export async function syncFromCloud(forceReset = false) {
       localTable: db.taskLabels,
       remoteTable: 'task_labels',
       toRemote: (l: any) => ({
-        id: l.id, name: l.name, color: l.color,
-        created_at: l.created_at, updated_at: l.updated_at || l.created_at || nowIso(),
+        id: l.id,
+        name: l.name,
+        color: l.color,
+        gcal_id: l.gcalId || null,
+        created_at: l.created_at,
+        updated_at: l.updated_at || l.created_at || nowIso(),
       }),
       fromRemote: (r: any) => ({
-        id: r.id, name: r.name, color: r.color || '#3B82F6',
-        created_at: r.created_at || nowIso(), updated_at: r.updated_at || r.created_at,
+        id: r.id,
+        name: r.name,
+        color: r.color || '#3B82F6',
+        gcalId: r.gcal_id || undefined,
+        created_at: r.created_at || nowIso(),
+        updated_at: r.updated_at || r.created_at,
       }),
       localUpdated: (l: any) => l.updated_at,
       remoteUpdated: (r: any) => r.updated_at,
@@ -274,6 +285,10 @@ export function subscribeRealtimeSync() {
           await withOutboxSuppressed(async () => {
             await db.items.put({ ...remote, is_all_day: remote.is_all_day || false });
           });
+          if ((remote as any).reminder_ack_at && navigator.serviceWorker?.controller) {
+            const tag = `reminder-${remote.id}-${(remote as any).reminder_at || ''}`;
+            navigator.serviceWorker.controller.postMessage({ type: 'close-reminder', tag });
+          }
         } else if (payload.eventType === 'DELETE') {
           await withOutboxSuppressed(async () => {
             await db.items.delete((payload.old as any).id);

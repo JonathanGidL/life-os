@@ -27,6 +27,9 @@ export interface Item {
   created_at: string;
   updated_at: string;
   deleted_at?: string | null;
+  reminder_at?: string | null;
+  reminder_sent_at?: string | null;
+  reminder_ack_at?: string | null;
   sync_status?: 'pending' | 'synced';
   gcal_event_id?: string | null;
   gcal_calendar_id?: string | null;
@@ -65,6 +68,7 @@ export interface TaskLabel {
   id: string;
   name: string;
   color: string;
+  gcalId?: string | null;
   created_at: string;
   updated_at?: string;
 }
@@ -244,12 +248,15 @@ function enqueueOutbox(action: 'create' | 'push' | 'delete', itemId: string) {
   }, 0);
 }
 
+let suppressOutbox = false;
+
 const SPECIAL_GCAL_TYPES = ['birthday', 'workingLocation', 'outOfOffice', 'focusTime'];
 
 db.items.hook('creating', (_pk, obj) => {
   if (suppressOutbox) return;
-  if (obj.type !== 'event' || !obj.start_time) return;
-  if (obj.gcal_event_id) return; // sudah dari GCal → jangan dibuat ulang
+  if (obj.type !== 'event' && obj.type !== 'task') return;
+  if (!obj.start_time) return;
+  if (obj.gcal_event_id) return;
   if (obj.metadata?._conflict) return;
   if (obj.metadata?.eventType && SPECIAL_GCAL_TYPES.includes(obj.metadata.eventType)) return;
   enqueueOutbox('create', obj.id);
@@ -257,25 +264,26 @@ db.items.hook('creating', (_pk, obj) => {
 
 db.items.hook('updating', (mods, _primKey, obj) => {
   if (suppressOutbox) return;
-  if (obj.type !== 'event') return;
+  if (obj.type !== 'event' && obj.type !== 'task') return;
 
   const keys = typeof mods === 'object' && mods ? Object.keys(mods) : [];
   if (keys.length > 0 && keys.every((k) => GCal_IGNORE.includes(k))) return;
 
   const hasWatch = keys.some((k) => GCal_WATCH.includes(k));
-  if (!hasWatch) return;
+  const metaChanged = keys.includes('metadata') && mods && (mods as any).metadata && (
+    (mods as any).metadata.Notes !== obj.metadata?.Notes ||
+    (mods as any).metadata.due_time !== obj.metadata?.due_time ||
+    (mods as any).metadata.todo_time !== obj.metadata?.todo_time
+  );
+  if (!hasWatch && !metaChanged) return;
 
   if (keys.includes('deleted_at') && (mods as any).deleted_at) {
     if (obj.gcal_event_id) enqueueOutbox('delete', obj.id);
     return;
   }
-
   if (obj.metadata?.eventType && SPECIAL_GCAL_TYPES.includes(obj.metadata.eventType)) return;
-
   enqueueOutbox(obj.gcal_event_id ? 'push' : 'create', obj.id);
 });
-
-let suppressOutbox = false;
 
 export async function withOutboxSuppressed<T>(fn: () => Promise<T>): Promise<T> {
   suppressOutbox = true;

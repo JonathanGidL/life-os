@@ -9,7 +9,6 @@ export default function GoogleAutoSync() {
   useEffect(() => {
     const doPull = async () => {
       if (runningRef.current) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       runningRef.current = true;
       try {
         const res = await fetch('/api/sync/gcal', { cache: 'no-store' });

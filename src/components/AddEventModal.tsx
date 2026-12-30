@@ -45,6 +45,23 @@ export default function AddEventModal({
     ? eventCategories.map((c) => c.name)
     : taskLabels.map((l) => l.name);
 
+  const anchorMs = (() => {
+    if (!date) return null;
+    if (isEvent) {
+      if (isAllDay) return new Date(`${date}T00:00:00`).getTime();
+      return new Date(`${date}T${time || '00:00'}:00`).getTime();
+    }
+    // task
+    return new Date(`${date}T${time || '00:00'}:00`).getTime();
+  })();
+
+  const setReminderPreset = (minutesBefore: number) => {
+    if (!anchorMs) return;
+    const target = new Date(anchorMs - minutesBefore * 60000);
+    const local = new Date(target.getTime() - target.getTimezoneOffset() * 60000);
+    setReminder(local.toISOString().slice(0, 16));
+  };
+
   // Prefill saat edit
   useEffect(() => {
     if (!isOpen) return;
@@ -53,7 +70,13 @@ export default function AddEventModal({
       setCategory(editItem.category || '');
       setNotes(editItem.metadata?.Notes || '');
       setDueTime(editItem.metadata?.due_time || '');
-      setReminder(editItem.metadata?.reminder || '');
+      if (editItem.metadata?.reminder) {
+        const d = new Date(editItem.metadata.reminder);
+        if (!isNaN(d.getTime())) {
+          const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+          setReminder(local.toISOString().slice(0, 16));
+        } else setReminder('');
+      } else setReminder('');
       setParentId(editItem.parent_id || '');
       setIsProject(!!editItem.is_project);
       setRecurrence(editItem.recurrence || null);
@@ -146,8 +169,18 @@ export default function AddEventModal({
       finalParentId = newProjectId;
     }
 
-    const baseMeta: any = { Notes: notes };
-    if (reminder) baseMeta.reminder = reminder;
+    const reminderIso = reminder ? new Date(reminder).toISOString() : null;
+
+    let finalReminderAt: string | null = reminderIso;
+    if (!finalReminderAt) {
+      if (isEvent && isAllDay && date) {
+        finalReminderAt = new Date(`${date}T08:00:00`).toISOString();
+      } else if (start_time) {
+        finalReminderAt = start_time;
+      }
+    }
+
+    const baseMeta: any = { Notes: notes, reminder: reminderIso };
     if (!isEvent && dueTime) baseMeta.due_time = dueTime;
     if (!isEvent && time) baseMeta.todo_time = time;
 
@@ -158,6 +191,7 @@ export default function AddEventModal({
       start_time,
       end_time,
       is_all_day: isEvent ? (isAllDay || !time) : false,
+      reminder_at: finalReminderAt,
       metadata: { ...(editItem?.metadata || {}), ...baseMeta },
       parent_id: finalParentId,
       is_project: isEvent ? false : isProject,
@@ -298,6 +332,25 @@ export default function AddEventModal({
             <label className="block text-xs font-bold text-zinc-500 mb-1 font-mono">REMINDER (OPSIONAL)</label>
             <input type="datetime-local" value={reminder} onChange={(e) => setReminder(e.target.value)}
               className="w-full bg-[#18181C] border border-[#27272A] rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500 [color-scheme:dark]" />
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              <button type="button" onClick={() => setReminderPreset(1440)} disabled={!anchorMs}
+                className="text-[10px] font-mono px-2 py-0.5 rounded border border-[#27272A] text-zinc-400 hover:border-blue-500/40 hover:text-blue-300 disabled:opacity-30">H-1</button>
+              <button type="button" onClick={() => setReminderPreset(120)} disabled={!anchorMs}
+                className="text-[10px] font-mono px-2 py-0.5 rounded border border-[#27272A] text-zinc-400 hover:border-blue-500/40 hover:text-blue-300 disabled:opacity-30">2 jam</button>
+              <button type="button" onClick={() => setReminderPreset(10)} disabled={!anchorMs}
+                className="text-[10px] font-mono px-2 py-0.5 rounded border border-[#27272A] text-zinc-400 hover:border-blue-500/40 hover:text-blue-300 disabled:opacity-30">10 mnt</button>
+              <button type="button" onClick={() => setReminderPreset(0)} disabled={!anchorMs}
+                className="text-[10px] font-mono px-2 py-0.5 rounded border border-[#27272A] text-zinc-400 hover:border-blue-500/40 hover:text-blue-300 disabled:opacity-30">At time</button>
+              {reminder && (
+                <button type="button" onClick={() => setReminder('')}
+                  className="text-[10px] font-mono px-2 py-0.5 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/10">Clear</button>
+              )}
+            </div>
+            <p className="text-[10px] text-zinc-500 mt-1">
+              {reminder ? 'Reminder eksplisit dipakai.' : isEvent
+                ? (isAllDay ? 'Kosong → otomatis jam 08:00 di tanggal mulai.' : 'Kosong → otomatis di start time.')
+                : 'Kosong → otomatis di todo time.'}
+            </p>
           </div>
 
           <details className="bg-[#0f0f12] border border-[#27272A] rounded-xl" open={creatingParent || !!recurrence}>

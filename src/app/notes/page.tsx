@@ -390,11 +390,33 @@ export default function NotesPage() {
                       onChange={(e) => updateNoteMeta({ color: e.target.value })}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
                   </label>
-                  <input type="datetime-local"
-                    value={selectedNote?.metadata?.reminder || ''}
-                    onChange={(e) => updateNoteMeta({ reminder: e.target.value || undefined })}
+                  <input
+                    type="datetime-local"
+                    value={(() => {
+                      const raw = selectedNote?.metadata?.reminder;
+                      if (!raw) return '';
+                      const d = new Date(raw);
+                      if (isNaN(d.getTime())) return '';
+                      const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+                      return local.toISOString().slice(0, 16);
+                    })()}
+                    onChange={async (e) => {
+                      if (!selectedId || !selectedNote) return;
+                      const val = e.target.value;
+                      const iso = val ? new Date(val).toISOString() : null;
+                      await db.items.update(selectedId, {
+                        reminder_at: iso,
+                        reminder_sent_at: null,
+                        reminder_ack_at: null,
+                        metadata: { ...(selectedNote.metadata || {}), reminder: iso },
+                        updated_at: new Date().toISOString(),
+                        sync_status: 'pending',
+                      });
+                      syncFromCloud();
+                    }}
                     className="bg-[#18181C] border border-[#27272A] rounded-lg px-2 py-1 text-[10px] text-zinc-300 [color-scheme:dark] focus:outline-none focus:border-blue-500 w-[168px] md:w-[190px] shrink-0"
-                    title="Reminder" />
+                    title="Reminder"
+                  />
 
                   <div className="relative shrink-0">
                     <button

@@ -16,7 +16,18 @@ export default function ManageCategoriesModal({
   if (!open) return null;
 
   const updateColor = async (c: Category, color: string) => {
-    await db.categories.update(c.id, { color });
+    await db.categories.update(c.id, { color, updated_at: new Date().toISOString() });
+    if (c.gcalId) {
+      await fetch('/api/sync/update-calendar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          calendarId: c.gcalId,
+          summary: `Orbit - ${c.name}`,
+          backgroundColor: color,
+        }),
+      });
+    }
     syncFromCloud();
   };
 

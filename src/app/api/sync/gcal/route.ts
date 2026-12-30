@@ -42,9 +42,15 @@ export async function GET(req: NextRequest) {
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
 
     // Daftar kalender yang mau ditarik: primary + semua gcal_id category
-    const { data: cats } = await supabase.from('categories').select('gcal_id').not('gcal_id', 'is', null);
+    const { data: cats } = await supabase.from('categories').select('name, gcal_id').not('gcal_id', 'is', null);
+    const { data: taskLabels } = await supabase.from('task_labels').select('name, gcal_id').not('gcal_id', 'is', null);
+
+    const catMap = new Map((cats || []).map((c: any) => [c.gcal_id, c.name]));
+    const taskLabelMap = new Map((taskLabels || []).map((t: any) => [t.gcal_id, t.name]));
+
     const calIds: string[] = ['primary'];
-    for (const c of cats || []) if (c.gcal_id) calIds.push(c.gcal_id);
+    for (const c of cats || []) if (c.gcal_id && !calIds.includes(c.gcal_id)) calIds.push(c.gcal_id);
+    for (const t of taskLabels || []) if (t.gcal_id && !calIds.includes(t.gcal_id)) calIds.push(t.gcal_id);
 
     const timeMin = new Date(); timeMin.setMonth(timeMin.getMonth() - 1);
     const timeMax = new Date(); timeMax.setMonth(timeMax.getMonth() + 2);
@@ -143,11 +149,14 @@ export async function GET(req: NextRequest) {
           // Mapping kalender → kategori (hindari hardcode GCAL)
           const { data: catRow } = await supabase
             .from('categories').select('name').eq('gcal_id', calId).maybeSingle();
-          const mappedCategory = catRow?.name || 'GCAL';
+          const isTaskCal = taskLabelMap.has(calId);
+          const mappedCategory = isTaskCal
+            ? taskLabelMap.get(calId)!
+            : (catMap.get(calId) || 'GCAL');
 
           const insertData: any = {
             title: event.summary || 'Untitled Event',
-            type: 'event',
+            type: isTaskCal ? 'task' : 'event',
             category: mappedCategory,
             status: 'Not Started',
             priority: 'Medium',
