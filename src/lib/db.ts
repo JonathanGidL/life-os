@@ -81,13 +81,15 @@ export interface NoteLabel {
   updated_at?: string;
 }
 
+const OLD = '2020-01-01T00:00:00.000Z';
+
 const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'cat-tests', name: 'TESTS', color: '#F43F5E', created_at: new Date().toISOString() },
-  { id: 'cat-assignments', name: 'ASSIGNMENTS', color: '#F59E0B', created_at: new Date().toISOString() },
-  { id: 'cat-clubs', name: 'CLUBS & ACTS', color: '#A855F7', created_at: new Date().toISOString() },
-  { id: 'cat-comps', name: 'TO & COMPS', color: '#10B981', created_at: new Date().toISOString() },
-  { id: 'cat-trainings', name: 'TRAININGS', color: '#3B82F6', created_at: new Date().toISOString() },
-  { id: 'cat-gcal', name: 'GCAL', color: '#A78BFA', created_at: new Date().toISOString() },
+  { id: 'cat-tests', name: 'TESTS', color: '#F43F5E', created_at: OLD, updated_at: OLD },
+  { id: 'cat-assignments', name: 'ASSIGNMENTS', color: '#F59E0B', created_at: OLD, updated_at: OLD },
+  { id: 'cat-clubs', name: 'CLUBS & ACTS', color: '#A855F7', created_at: OLD, updated_at: OLD },
+  { id: 'cat-comps', name: 'TO & COMPS', color: '#10B981', created_at: OLD, updated_at: OLD },
+  { id: 'cat-trainings', name: 'TRAININGS', color: '#3B82F6', created_at: OLD, updated_at: OLD },
+  { id: 'cat-gcal', name: 'GCAL', color: '#A78BFA', created_at: OLD, updated_at: OLD },
 ];
 
 export interface GCalOutboxItem {
@@ -324,9 +326,9 @@ export async function ensureDefaultTaskLabels() {
   const count = await db.taskLabels.count();
   if (count > 0) return;
   await db.taskLabels.bulkAdd([
-    { id: 'tl-general', name: 'General', color: '#71717A', created_at: new Date().toISOString() },
-    { id: 'tl-personal', name: 'Personal', color: '#3B82F6', created_at: new Date().toISOString() },
-    { id: 'tl-study', name: 'Study', color: '#10B981', created_at: new Date().toISOString() },
-    { id: 'tl-urgent', name: 'Urgent', color: '#F43F5E', created_at: new Date().toISOString() },
+    { id: 'tl-general', name: 'General', color: '#71717A', created_at: OLD, updated_at: OLD },
+    { id: 'tl-personal', name: 'Personal', color: '#3B82F6', created_at: OLD, updated_at: OLD },
+    { id: 'tl-study', name: 'Study', color: '#10B981', created_at: OLD, updated_at: OLD },
+    { id: 'tl-urgent', name: 'Urgent', color: '#F43F5E', created_at: OLD, updated_at: OLD },
   ]);
 }

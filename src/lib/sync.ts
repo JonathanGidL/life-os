@@ -24,9 +24,10 @@ async function syncSimpleTable(opts: {
   const toPush: any[] = [];
   for (const l of localRows) {
     const r = remoteMap.get(l.id);
-    const lu = new Date(localUpdated(l) || l.created_at || 0).getTime();
-    const ru = r ? new Date(remoteUpdated(r) || r.created_at || 0).getTime() : 0;
-    if (!r || lu >= ru) toPush.push(toRemote(l));
+    const localTsVal = localUpdated(l);
+    const lu = new Date(localTsVal || 0).getTime();
+    const ru = r ? new Date(remoteUpdated(r) || 0).getTime() : 0;
+    if (!r || (localTsVal && lu > ru)) toPush.push(toRemote(l));
   }
   
   let pushOk = true;
@@ -150,8 +151,20 @@ export async function syncFromCloud(forceReset = false) {
     }
 
     // Pull items
-    const { data: cloudItems, error: itemsErr } = await supabase.from('items').select('*');
-    if (itemsErr) throw itemsErr;
+    let cloudItems: any[] = [];
+    let from = 0;
+    const pageSize = 1000;
+    while (true) {
+      const { data, error: pageErr } = await supabase
+        .from('items')
+        .select('*')
+        .range(from, from + pageSize - 1);
+      if (pageErr) throw pageErr;
+      if (!data || data.length === 0) break;
+      cloudItems.push(...data);
+      if (data.length < pageSize) break;
+      from += pageSize;
+    }
 
     const pendingNow = await db.items.filter((i: any) => i.sync_status === 'pending').toArray();
     const pendingIds = new Set(pendingNow.map((i: any) => i.id));
